@@ -1,0 +1,183 @@
+// assets.js — loads the pixel-art images and knows where each picture sits in them.
+//
+// A "sprite sheet" is one image with many small pictures on it. SPR below says,
+// for every picture we use, which sheet it is on and where (x, y, width, height).
+//
+// "tier" = how healthy a region is: 0 = thriving, 1 = wilting, 2 = overgrown.
+// For plants we make browner copies of the sheets for tiers 1 and 2.
+
+const FILES = {
+  grass:   'assets/sprout/grass.png',
+  water:   'assets/sprout/water.png',
+  nature:  'assets/sprout/nature.png',
+  plants:  'assets/sprout/plants.png',
+  dirt:    'assets/sprout/dirt.png',
+  fences:  'assets/sprout/fences.png',
+  coop:    'assets/sprout/coop.png',
+  chicken: 'assets/sprout/chicken.png',
+  cow:     'assets/sprout/cow.png',
+  chest:   'assets/sprout/chest.png',
+  ninja:   'assets/ninja/nature.png',
+};
+
+// Only these sheets wilt (animals, fences, water don't).
+const TINTABLE = new Set(['grass', 'nature', 'plants', 'dirt', 'ninja']);
+
+export const SPR = {
+  // Sprout Lands nature
+  treeSmall:   { sheet: 'nature', x: 0,   y: 0,  w: 16, h: 32 },
+  treeBig:     { sheet: 'nature', x: 16,  y: 0,  w: 32, h: 32 },
+  treeApple:   { sheet: 'nature', x: 48,  y: 0,  w: 32, h: 32 },
+  mushRed:     { sheet: 'nature', x: 80,  y: 0,  w: 16, h: 16 },
+  mushBig:     { sheet: 'nature', x: 96,  y: 0,  w: 16, h: 16 },
+  mushPurple:  { sheet: 'nature', x: 128, y: 0,  w: 16, h: 16 },
+  sprout:      { sheet: 'nature', x: 80,  y: 16, w: 16, h: 16 },
+  leaves:      { sheet: 'nature', x: 96,  y: 16, w: 16, h: 16 },
+  pebble:      { sheet: 'nature', x: 112, y: 16, w: 16, h: 16 },
+  rock:        { sheet: 'nature', x: 128, y: 16, w: 16, h: 16 },
+  stumpSmall:  { sheet: 'nature', x: 48,  y: 32, w: 16, h: 16 },
+  stump:       { sheet: 'nature', x: 64,  y: 32, w: 16, h: 16 },
+  log:         { sheet: 'nature', x: 80,  y: 32, w: 16, h: 16 },
+  flowerYellowSmall: { sheet: 'nature', x: 96, y: 32, w: 16, h: 16 },
+  flowerYellow: { sheet: 'nature', x: 112, y: 32, w: 16, h: 16 },
+  sunflower:   { sheet: 'nature', x: 128, y: 32, w: 16, h: 32 },
+  berryBush:   { sheet: 'nature', x: 0,   y: 48, w: 16, h: 16 },
+  bush:        { sheet: 'nature', x: 16,  y: 48, w: 16, h: 16 },
+  flowerBlue:  { sheet: 'nature', x: 80,  y: 48, w: 16, h: 16 },
+  flowerPinkSmall: { sheet: 'nature', x: 96, y: 48, w: 16, h: 16 },
+  flowerPink:  { sheet: 'nature', x: 112, y: 48, w: 16, h: 16 },
+  lily:        { sheet: 'nature', x: 112, y: 64, w: 16, h: 16 },
+  lilyBig:     { sheet: 'nature', x: 128, y: 64, w: 16, h: 16 },
+  // Sprout Lands crops
+  crop1:  { sheet: 'plants', x: 16, y: 16, w: 16, h: 16 },
+  crop2:  { sheet: 'plants', x: 16, y: 0,  w: 16, h: 16 },
+  crop3:  { sheet: 'plants', x: 32, y: 0,  w: 16, h: 16 },
+  crop4:  { sheet: 'plants', x: 64, y: 0,  w: 16, h: 16 },
+  cropB2: { sheet: 'plants', x: 32, y: 16, w: 16, h: 16 },
+  cropB3: { sheet: 'plants', x: 48, y: 16, w: 16, h: 16 },
+  cropB4: { sheet: 'plants', x: 64, y: 16, w: 16, h: 16 },
+  // farmyard
+  fence:   { sheet: 'fences',  x: 32, y: 48, w: 16, h: 16 },
+  coop:    { sheet: 'coop',    x: 0,  y: 0,  w: 48, h: 48 },
+  chicken: { sheet: 'chicken', x: 0,  y: 0,  w: 16, h: 16, frames: 2 },
+  cow:     { sheet: 'cow',     x: 0,  y: 0,  w: 32, h: 32, frames: 3 },
+  chest:   { sheet: 'chest',   x: 16, y: 16, w: 16, h: 16 },
+  // Ninja Adventure
+  cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
+  roundTree: { sheet: 'ninja', x: 48,  y: 288, w: 48, h: 48 },
+  snowTree:  { sheet: 'ninja', x: 96,  y: 288, w: 48, h: 48 },
+  autumn:    { sheet: 'ninja', x: 144, y: 288, w: 48, h: 48 },
+  boulder:   { sheet: 'ninja', x: 256, y: 128, w: 32, h: 32 },
+  rockGrey:  { sheet: 'ninja', x: 288, y: 144, w: 16, h: 16 },
+  rocksBig:  { sheet: 'ninja', x: 256, y: 80,  w: 64, h: 48 },
+  tuft:      { sheet: 'ninja', x: 48,  y: 160, w: 16, h: 16 },
+  tuft2:     { sheet: 'ninja', x: 80,  y: 160, w: 16, h: 16 },
+};
+
+const sheets = {}; // name -> [tier0, tier1, tier2]
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error(`Could not load ${src}`));
+    im.src = src;
+  });
+}
+
+// Makes a dry (tier 1) or dead (tier 2) copy of a sheet by shifting colours to brown.
+function tint(image, tier) {
+  const c = document.createElement('canvas');
+  c.width = image.width;
+  c.height = image.height;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  const p = data.data;
+  const m = tier === 1 ? 0.5 : 0.75;
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    const l = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2];
+    const [r, g, b] = tier === 1 ? [l * 1.08 + 30, l + 14, l * 0.55] : [l * 0.85 + 38, l * 0.7 + 18, l * 0.5 + 6];
+    p[i] = p[i] * (1 - m) + r * m;
+    p[i + 1] = p[i + 1] * (1 - m) + g * m;
+    p[i + 2] = p[i + 2] * (1 - m) + b * m;
+  }
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+
+// Some pictures are "item icons" with a white outline; remove it so they sit nicely in the world.
+const NO_OUTLINE = { nature: ['lily', 'lilyBig'] };
+
+function removeWhiteOutline(image, keys) {
+  const c = document.createElement('canvas');
+  c.width = image.width;
+  c.height = image.height;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  for (const key of keys) {
+    const s = SPR[key];
+    const data = ctx.getImageData(s.x, s.y, s.w, s.h);
+    const p = data.data;
+    for (let i = 0; i < p.length; i += 4) if (p[i] > 225 && p[i + 1] > 225 && p[i + 2] > 215) p[i + 3] = 0;
+    ctx.putImageData(data, s.x, s.y);
+  }
+  return c;
+}
+
+export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) => {
+  let im = await loadImage(src);
+  if (NO_OUTLINE[name]) im = removeWhiteOutline(im, NO_OUTLINE[name]);
+  sheets[name] = TINTABLE.has(name) ? [im, tint(im, 1), tint(im, 2)] : [im, im, im];
+}));
+
+// Draws a sprite with its top-left corner at (x, y).
+export function drawSprite(ctx, key, x, y, tier = 0, frame = 0) {
+  const s = SPR[key];
+  const sheet = sheets[s.sheet][tier];
+  const f = s.frames ? frame % s.frames : 0;
+  ctx.drawImage(sheet, s.x + f * s.w, s.y, s.w, s.h, Math.round(x), Math.round(y), s.w, s.h);
+}
+
+// ---------- ground tiles (16x16) ----------
+
+export function drawWater(ctx, x, y, frame) {
+  ctx.drawImage(sheets.water[0], (frame % 4) * 16, 0, 16, 16, x, y, 16, 16);
+}
+
+// Grass with soft edges. Each tile is built from four 8x8 quarters, and each
+// quarter looks at its neighbours to pick: corner, edge, middle or inner corner.
+// land(dx, dy) says whether the neighbouring tile is land.
+export function drawLand(ctx, x, y, land, tier, variant) {
+  const sheet = sheets.grass[tier];
+  const allLand = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].every(([dx, dy]) => land(dx, dy));
+  if (allLand && variant >= 0) {               // fully inside: a grass tile with some details
+    ctx.drawImage(sheet, (variant % 6) * 16, (5 + Math.floor(variant / 6)) * 16, 16, 16, x, y, 16, 16);
+    return;
+  }
+  for (const [ox, oy, dx, dy] of [[0, 0, -1, -1], [8, 0, 1, -1], [0, 8, -1, 1], [8, 8, 1, 1]]) {
+    const h = land(dx, 0), v = land(0, dy), d = land(dx, dy);
+    let sx, sy;
+    if (h && v && !d) {                        // inner corner: the little ring around point (96, 32)
+      sx = dx < 0 ? 96 : 88;
+      sy = dy < 0 ? 32 : 24;
+    } else {
+      const col = h ? 1 : (dx < 0 ? 0 : 2);
+      const row = v ? 1 : (dy < 0 ? 0 : 2);
+      sx = col * 16 + ox;
+      sy = row * 16 + oy;
+    }
+    ctx.drawImage(sheet, sx, sy, 8, 8, x + ox, y + oy, 8, 8);
+  }
+}
+
+// A tilled field. Edges facing non-field tiles get a darker rim.
+export function drawDirt(ctx, x, y, field, tier) {
+  ctx.drawImage(sheets.dirt[tier], 0, 0, 16, 16, x, y, 16, 16);
+  ctx.fillStyle = tier === 0 ? '#b8865a' : tier === 1 ? '#a8865c' : '#8f7556';
+  if (!field(0, -1)) ctx.fillRect(x, y, 16, 1);
+  if (!field(0, 1)) ctx.fillRect(x, y + 15, 16, 1);
+  if (!field(-1, 0)) ctx.fillRect(x, y, 1, 16);
+  if (!field(1, 0)) ctx.fillRect(x + 15, y, 1, 16);
+}

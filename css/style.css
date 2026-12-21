@@ -11,7 +11,7 @@
   --gold: #ffd66b;
   --warn: #f5c04a;
   --bad: #ff6b6b;
-  --water: #24559e;
+  --water: #9bd4c3;
   --radius: 16px;
 }
 
@@ -203,3 +203,26 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
   box-shadow: 0 8px 30px rgba(0, 0, 0, .4); transition: .25s;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- shop & friends ---------- */
+.intro { margin: -4px 4px 14px; font-size: 14px; }
+.shop-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.shop-item { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 14px 10px 12px; }
+.shop-item b { font-size: 15px; }
+.shop-item small { font-size: 12px; }
+.shop-item .buy { width: 100%; margin-top: 6px; }
+.sprite-preview {
+  height: 64px; width: auto; max-width: 100%;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+  background: #a3c75d33; border-radius: 12px; padding: 6px;
+  box-sizing: content-box; object-fit: contain;
+}
+.friends { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.friend { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 4px; border: 2px solid transparent; }
+.friend canvas { width: 48px; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; margin-bottom: 4px; }
+.friend b { font-size: 14px; }
+.friend small { font-size: 11px; color: var(--muted); }
+.friend.active { border-color: var(--accent); }
+.credits { font-size: 13px; line-height: 1.45; }
+.credits p { margin: 4px 0; }
+.credits a { color: var(--text); }

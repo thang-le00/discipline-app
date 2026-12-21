@@ -1,14 +1,15 @@
 # Discipline
 
 A habit app for iPhone (works as a website you add to your Home Screen).
-Do your tasks → your pixel island grows → earn coins → buy real-life rewards.
+Do your tasks → your pixel island grows → earn coins → decorate your island.
 
 ## How it works
 
 - **Required tasks** (daily or X times a week) make their category's region of the island grow and give coins.
-- **Bonus tasks** only give a few coins. A small shortcut to rewards.
-- **Missing required tasks** costs the region health: it wilts, weeds and vines take over, and the house in the middle gets overgrown and cracked. At 0 health you start losing land. Doing tasks heals it again.
-- **Shop:** you create your own real-life rewards and buy them with coins.
+- **Bonus tasks** only give a few coins.
+- **Missing required tasks** costs the region health: it turns brown, weeds take over and trees die to stumps. Your island friend gets sad. At 0 health you start losing land. Doing tasks heals it again.
+- **Shop:** spend coins on trees, flowers, animals and more. They are placed on your island automatically.
+- **Island friend:** pick your character in More.
 - **Backup:** More → Save backup creates a file (e.g. send it via Discord). Import it on another device.
 
 ## Files
@@ -18,9 +19,11 @@ Do your tasks → your pixel island grows → earn coins → buy real-life rewar
 | `index.html` | The page skeleton and the tab bar |
 | `css/style.css` | All the colours and layout |
 | `js/app.js` | The screens and what each button does |
-| `js/store.js` | Your data (saved in the browser) and the game rules (`RULES` at the top) |
-| `js/island.js` | Places land, plants and buildings on the island |
-| `js/sprites.js` | The pixel art. Each letter in the text drawings is one pixel |
+| `js/store.js` | Your data, the game rules (`RULES`) and the shop items (`CATALOG`) |
+| `js/island.js` | Places land, plants, items and your friend on the island |
+| `js/assets.js` | Loads the pixel-art images and knows where each picture is on them (`SPR`) |
+| `js/characters.js` | The island friends, drawn as text (one letter = one pixel) |
+| `assets/` | The pixel-art images (see `assets/CREDITS.md`) |
 | `sw.js` | Lets the app open without internet |
 | `manifest.json` + icons | Name and icon when added to the Home Screen |
 
@@ -31,3 +34,9 @@ Do your tasks → your pixel island grows → earn coins → buy real-life rewar
 3. Share button → **Add to Home Screen**.
 
 Data is saved per device (and the Home Screen app has its own storage, separate from the Safari tab), so use the Home Screen app.
+
+## Credits
+
+Island art: [Sprout Lands](https://cupnooble.itch.io/sprout-lands-asset-pack) by Cup Nooble (non-commercial use, credit required).
+Extra trees and rocks: [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack) by Pixel-boy & AAA (CC0).
+Details in [assets/CREDITS.md](assets/CREDITS.md).

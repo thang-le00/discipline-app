@@ -22,7 +22,7 @@ export const THEMES = {
   garden:   { label: 'Flower garden', icon: '🌸' },
   farm:     { label: 'Farm fields',   icon: '🌾' },
   lake:     { label: 'Lake',          icon: '🪷' },
-  village:  { label: 'Village',       icon: '🏘️' },
+  village:  { label: 'Farmyard',      icon: '🐔' },
 };
 
 // Each category grows in one of 8 directions (0 = east, going anticlockwise).
@@ -86,12 +86,8 @@ function exampleState() {
       task('Extra set of reps', 'fit', 'bonus', 'daily'),
       task('In bed before midnight', 'health', 'bonus', 'daily'),
     ],
-    rewards: [
-      { id: uid(), title: '1h gaming', emoji: '🎮', cost: 60 },
-      { id: uid(), title: 'Movie night', emoji: '🎬', cost: 100 },
-      { id: uid(), title: 'Cheat meal', emoji: '🍕', cost: 150 },
-    ],
-    purchases: [],
+    items: [],          // things bought in the shop: { id, type, x, y }
+    mascot: 'puppy',    // which character lives on the island
     log: {}, // { "2026-12-21": { taskId: timesDone } }
   };
 }
@@ -102,8 +98,8 @@ function isValid(s) {
 }
 
 function normalize(s) {
-  s.rewards ??= [];
-  s.purchases ??= [];
+  s.items ??= [];
+  s.mascot ??= 'puppy';
   s.coins = Number(s.coins) || 0;
   s.lastSeenDay ??= todayKey();
   return s;
@@ -199,25 +195,42 @@ export function deleteCategory(id) {
   save();
 }
 
-export function saveReward(data) {
-  const existing = state.rewards.find(r => r.id === data.id);
-  if (existing) Object.assign(existing, data);
-  else state.rewards.push({ ...data, id: uid() });
-  save();
-}
+// ---------- island shop ----------
 
-export function deleteReward(id) {
-  state.rewards = state.rewards.filter(r => r.id !== id);
-  save();
-}
+// Everything you can buy. `sprite` is a picture name from assets.js,
+// `place` says where it goes: on land or on water.
+export const CATALOG = [
+  { type: 'flowers',   name: 'Flowers',             price: 20,  sprite: 'flowerPink',  place: 'land' },
+  { type: 'rock',      name: 'Mossy rock',          price: 25,  sprite: 'rock',        place: 'land' },
+  { type: 'mushrooms', name: 'Mushrooms',           price: 30,  sprite: 'mushRed',     place: 'land' },
+  { type: 'lily',      name: 'Lily pad',            price: 30,  sprite: 'lilyBig',     place: 'water' },
+  { type: 'sunflower', name: 'Sunflower',           price: 40,  sprite: 'sunflower',   place: 'land' },
+  { type: 'berries',   name: 'Berry bush',          price: 60,  sprite: 'berryBush',   place: 'land' },
+  { type: 'boulder',   name: 'Big boulder',         price: 80,  sprite: 'boulder',     place: 'land' },
+  { type: 'oak',       name: 'Oak tree',            price: 100, sprite: 'treeBig',     place: 'land' },
+  { type: 'chicken',   name: 'Chicken',             price: 120, sprite: 'chicken',     place: 'land' },
+  { type: 'apple',     name: 'Apple tree',          price: 150, sprite: 'treeApple',   place: 'land' },
+  { type: 'chest',     name: 'Treasure chest',      price: 200, sprite: 'chest',       place: 'land' },
+  { type: 'cherry',    name: 'Cherry blossom tree', price: 250, sprite: 'cherry',      place: 'land' },
+  { type: 'autumn',    name: 'Autumn tree',         price: 250, sprite: 'autumn',      place: 'land' },
+  { type: 'snowtree',  name: 'Snowy tree',          price: 250, sprite: 'snowTree',    place: 'land' },
+  { type: 'cow',       name: 'Cow',                 price: 300, sprite: 'cow',         place: 'land' },
+  { type: 'coop',      name: 'Chicken coop',        price: 400, sprite: 'coop',        place: 'land' },
+];
 
-export function buyReward(id) {
-  const r = state.rewards.find(r => r.id === id);
-  if (!r || state.coins < r.cost) return false;
-  state.coins -= r.cost;
-  state.purchases.unshift({ day: todayKey(), title: r.title, emoji: r.emoji, cost: r.cost });
+// Buys an item and puts it at spot {x, y} (found by island.js).
+export function buyItem(type, spot) {
+  const def = CATALOG.find(i => i.type === type);
+  if (!def || !spot || state.coins < def.price) return false;
+  state.coins -= def.price;
+  state.items.push({ id: uid(), type, x: spot.x, y: spot.y });
   save();
   return true;
+}
+
+export function setMascot(id) {
+  state.mascot = id;
+  save();
 }
 
 export function markSeen() {

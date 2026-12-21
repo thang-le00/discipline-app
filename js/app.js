@@ -1,7 +1,9 @@
 // app.js — the screens (Today, Island, Shop, More) and what buttons do.
 
 import * as S from './store.js';
-import { drawIsland } from './island.js';
+import { drawIsland, findSpot } from './island.js';
+import { ready as assetsReady, SPR, drawSprite } from './assets.js';
+import { CHARACTERS, characterCanvas } from './characters.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const view = $('#view');
@@ -93,7 +95,7 @@ function renderToday() {
     </div>
     <h2>Required <small>grow your island</small></h2>
     ${groups || '<p class="empty">No required tasks yet.</p>'}
-    <h2>Bonus <small>smaller rewards</small></h2>
+    <h2>Bonus <small>a few extra coins</small></h2>
     ${bonus.length ? `<ul class="tasks">${bonus.map(t => taskRow(t, day)).join('')}</ul>` : '<p class="empty">No bonus tasks yet.</p>'}
     <button class="btn-add" data-action="new-task">+ New task</button>`;
 }
@@ -129,22 +131,40 @@ function renderIsland() {
 
 function renderShop() {
   const s = S.getState();
-  const rewards = s.rewards.map(r => {
-    const missing = r.cost - s.coins;
-    return `<li class="card reward">
-      <span class="r-emoji">${esc(r.emoji)}</span>
-      <div class="r-main"><b>${esc(r.title)}</b><small>${r.cost} 🪙</small></div>
-      <button class="btn buy" data-action="buy" data-id="${r.id}" ${missing > 0 ? 'disabled' : ''}>${missing > 0 ? `${missing} more` : 'Buy'}</button>
-      <button class="icon-btn" data-action="edit-reward" data-id="${r.id}" aria-label="Edit">⋯</button>
+  const items = S.CATALOG.map(def => {
+    const owned = s.items.filter(i => i.type === def.type).length;
+    const missing = def.price - s.coins;
+    return `<li class="card shop-item">
+      <canvas class="sprite-preview" data-sprite="${def.sprite}"></canvas>
+      <b>${def.name}</b>
+      <small class="muted">${[def.place === 'water' && 'Goes on water', owned && `You have ${owned}`].filter(Boolean).join(' · ') || '&nbsp;'}</small>
+      <button class="btn buy" data-action="buy" data-id="${def.type}" ${missing > 0 ? 'disabled' : ''}>${missing > 0 ? `🪙 ${def.price}` : `Buy · ${def.price}`}</button>
     </li>`;
   }).join('');
-  const history = s.purchases.slice(0, 30).map(p =>
-    `<li><span>${esc(p.emoji)} ${esc(p.title)}</span><span class="muted">${S.parseDay(p.day).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })} · −${p.cost}</span></li>`).join('');
   view.innerHTML = `
-    ${header('Spend your coins', 'Reward shop')}
-    <ul class="rewards">${rewards || '<p class="empty">No rewards yet. Add something you look forward to!</p>'}</ul>
-    <button class="btn-add" data-action="new-reward">+ New reward</button>
-    ${history ? `<h2>History</h2><ul class="card history">${history}</ul>` : ''}`;
+    ${header('Decorate your island', 'Shop')}
+    <p class="muted intro">Things you buy are placed on your island automatically.</p>
+    <ul class="shop-grid">${items}</ul>`;
+  drawPreviews();
+}
+
+// Small pictures of shop items, drawn big and pixel-sharp.
+function drawPreviews() {
+  document.querySelectorAll('canvas[data-sprite]').forEach(c => {
+    const spr = SPR[c.dataset.sprite];
+    c.width = spr.w;
+    c.height = spr.h;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, c.width, c.height);
+    drawSprite(ctx, c.dataset.sprite, 0, 0);
+  });
+  document.querySelectorAll('canvas[data-character]').forEach(c => {
+    const img = characterCanvas(c.dataset.character);
+    c.width = img.width;
+    c.height = img.height;
+    c.getContext('2d').drawImage(img, 0, 0);
+  });
 }
 
 // ---------- MORE ----------
@@ -156,8 +176,13 @@ function renderMore() {
       <div class="r-main"><b>${esc(c.name)}</b><small>${S.THEMES[c.theme].icon} ${S.THEMES[c.theme].label} · ${S.ARROWS[c.dir]} ${S.DIRECTIONS[c.dir]}</small></div>
       <button class="icon-btn" data-action="edit-cat" data-id="${c.id}" aria-label="Edit">⋯</button>
     </li>`).join('');
+  const friends = CHARACTERS.map(ch => `<button class="card friend ${ch.id === s.mascot ? 'active' : ''}" data-action="mascot" data-id="${ch.id}">
+      <canvas data-character="${ch.id}"></canvas><b>${ch.name}</b><small>${ch.about}</small>
+    </button>`).join('');
   view.innerHTML = `
     ${header('Settings', 'More')}
+    <h2>Your island friend</h2>
+    <div class="friends">${friends}</div>
     <h2>Categories <small>each one is a region</small></h2>
     <ul class="cats">${cats}</ul>
     ${s.categories.length < S.RULES.MAX_CATEGORIES ? '<button class="btn-add" data-action="new-cat">+ New category</button>' : ''}
@@ -172,8 +197,14 @@ function renderMore() {
     </div>
     <h2>Danger zone</h2>
     <button class="btn danger wide" data-action="reset">Reset everything</button>
+    <h2>Credits</h2>
+    <div class="card muted credits">
+      <p>Island art: <a href="https://cupnooble.itch.io/sprout-lands-asset-pack" target="_blank" rel="noopener">Sprout Lands</a> by Cup Nooble (non-commercial use).</p>
+      <p>Extra trees &amp; rocks: <a href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noopener">Ninja Adventure</a> by Pixel-boy &amp; AAA (CC0).</p>
+    </div>
     <p class="footer muted">Discipline · made with 💪</p>`;
   $('#import-file').addEventListener('change', onImportFile);
+  drawPreviews();
 }
 
 // ---------- rendering ----------
@@ -188,7 +219,7 @@ function render() {
 }
 
 function drawIslands() {
-  document.querySelectorAll('.island-canvas').forEach(c => drawIsland(c, S.getState().categories, world, frame));
+  document.querySelectorAll('.island-canvas').forEach(c => drawIsland(c, S.getState(), world, frame));
 }
 
 function setTab(name) {
@@ -270,20 +301,6 @@ function openCategorySheet(id) {
   });
 }
 
-function openRewardSheet(id) {
-  const r = S.getState().rewards.find(r => r.id === id) || { title: '', emoji: '🎁', cost: 50 };
-  openSheet(`
-    <h2>${id ? 'Edit reward' : 'New reward'}</h2>
-    <div class="row">
-      <label class="emoji-field">Emoji<input name="emoji" required maxlength="8" value="${esc(r.emoji)}"></label>
-      <label class="grow">Reward<input name="title" required maxlength="40" value="${esc(r.title)}" placeholder="e.g. 1h gaming"></label>
-    </div>
-    <label>Price in coins<input type="number" name="cost" min="1" max="100000" value="${r.cost}" inputmode="numeric"></label>`, {
-    onSave: d => S.saveReward({ id, title: d.title.trim(), emoji: d.emoji.trim(), cost: Math.max(1, Number(d.cost) || 1) }),
-    onDelete: id && (() => confirm(`Delete "${r.title}"?`) && (S.deleteReward(id), true)),
-  });
-}
-
 // "While you were away" report after missed days.
 function checkMissed() {
   const s = S.getState(), today = S.todayKey();
@@ -359,12 +376,17 @@ const ACTIONS = {
   'edit-task': openTaskSheet,
   'new-cat': () => openCategorySheet(null),
   'edit-cat': openCategorySheet,
-  'new-reward': () => openRewardSheet(null),
-  'edit-reward': openRewardSheet,
-  buy(id) {
-    const r = S.getState().rewards.find(r => r.id === id);
-    if (!confirm(`Buy "${r.title}" for ${r.cost} coins?`)) return;
-    if (S.buyReward(id)) { toast(`Enjoy: ${r.emoji} ${r.title}! 🎉`); render(); }
+  buy(type) {
+    const def = S.CATALOG.find(i => i.type === type);
+    if (!confirm(`Buy ${def.name} for ${def.price} coins?`)) return;
+    const spot = findSpot(S.getState(), world, type, S.getState().items.length + 1);
+    if (!spot) return toast(def.place === 'water' ? 'No free water spot 🌊' : 'No free space. Grow your island first 🌱');
+    if (S.buyItem(type, spot)) { toast(`${def.name} placed on your island! 🎉`); render(); }
+  },
+  mascot(id) {
+    S.setMascot(id);
+    render();
+    toast(`${CHARACTERS.find(c => c.id === id).name} moved to your island 🏝️`);
   },
   export: doExport,
   import: () => $('#import-file').click(),
@@ -401,6 +423,7 @@ sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); })
 // ---------- start ----------
 
 S.load();
+await assetsReady; // wait until the pictures are loaded
 render();
 checkMissed();
 
