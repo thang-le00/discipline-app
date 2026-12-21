@@ -77,7 +77,10 @@ function renderToday() {
   const bonus = tasks.filter(t => t.kind === 'bonus');
   const units = S.dailyUnits(day);
   const done = units.filter(u => u.done).length;
-  const pct = units.length ? Math.round(done / units.length * 100) : 0;
+  const streak = S.streakInfo(s, day);
+  const pct = Math.round((streak.todayScore ?? 0) * 100);
+  const scoreText = streak.todayScore === null ? 'No daily tasks'
+    : streak.todayGood ? `Good day ✓ ${pct}%` : `${pct}% · good day at ${S.GOOD_DAY * 100}%`;
 
   // either/or groups: one block each, members shown with their category emoji
   const orBlocks = (s.groups || []).map(g => {
@@ -101,8 +104,9 @@ function renderToday() {
     ${header(date.toLocaleDateString('en-US', { weekday: 'long' }), date.toLocaleDateString('en-US', { day: 'numeric', month: 'long' }))}
     <button class="island-preview" data-go="island" aria-label="Open island"><canvas class="island-canvas"></canvas></button>
     <div class="card progress">
-      <div class="progress-text"><span><b>${done}/${units.length}</b> required today</span><span>${done === units.length && units.length ?'All done 🎉' : `${pct}%`}</span></div>
-      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="streak-row"><span class="streak ${streak.todayGood ? 'lit' : ''}"><span class="flame">🔥</span><b>${streak.current}</b> day streak</span><span class="best">Best ${streak.best}</span></div>
+      <div class="bar goal ${streak.todayGood ? 'good' : ''}"><i style="width:${pct}%"></i><em style="left:${S.GOOD_DAY * 100}%"></em></div>
+      <div class="progress-text sub"><span><b>${done}/${units.length}</b> required today</span><span>${done === units.length && units.length ? 'All done 🎉' : scoreText}</span></div>
     </div>
     <h2>Required <small>grow your island</small></h2>
     ${groups || '<p class="empty">No required tasks yet.</p>'}
@@ -395,12 +399,14 @@ const ACTIONS = {
   toggle(id) {
     const t = S.getState().tasks.find(t => t.id === id);
     if (S.doneOn(id, S.todayKey())) { S.undoTask(t); render(); return; }
+    const wasGood = S.streakInfo().todayGood;
     S.completeTask(t);
-    celebrate(t);
+    celebrate(t, wasGood);
   },
   plus(id) {
     const t = S.getState().tasks.find(t => t.id === id);
-    if (S.completeTask(t)) celebrate(t);
+    const wasGood = S.streakInfo().todayGood;
+    if (S.completeTask(t)) celebrate(t, wasGood);
     else toast('Weekly goal already reached 💪');
   },
   minus(id) { S.undoTask(S.getState().tasks.find(t => t.id === id)); render(); },
@@ -427,11 +433,17 @@ const ACTIONS = {
   },
 };
 
-function celebrate(t) {
+function celebrate(t, wasGood) {
   const day = S.todayKey();
   render();
   const cat = S.category(t.categoryId);
   if (t.kind === 'bonus') return toast(`+${t.coins} 🪙 bonus!`);
+  const st = S.streakInfo();
+  if (st.todayGood && !wasGood) {
+    toast(st.current > 1 ? `Good day! 🔥 ${st.current} days in a row` : 'Good day! 🔥 Your streak has started');
+    $('.streak')?.classList.add('pop');
+    return;
+  }
   if (t.freq === 'daily' && S.dailyUnits(day).every(u => u.done)) toast('All required tasks done! Your island thrives 🌳');
   else toast(`+${t.coins} 🪙 · ${cat ? `${cat.emoji} ${cat.name} grows` : 'done'}`);
 }

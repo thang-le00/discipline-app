@@ -180,18 +180,47 @@ export function createGroup(name, freq) {
   return g.id;
 }
 
-// Today's daily "units": every ungrouped daily required task, and every daily group, counts once.
-export function dailyUnits(day) {
+// A day's daily "units": every ungrouped daily required task, and every daily group, counts once.
+// weight = difficulty (a group weighs like its hardest task), progress = 0..1.
+export function dailyUnits(day, s = state) {
   const units = [];
-  for (const t of state.tasks) {
-    if (t.kind !== 'required' || t.freq !== 'daily' || !activeOn(t, day) || groupFor(state, t)) continue;
-    units.push({ done: doneOn(t.id, day) > 0 });
+  for (const t of s.tasks) {
+    if (t.kind !== 'required' || t.freq !== 'daily' || !activeOn(t, day) || groupFor(s, t)) continue;
+    const p = (s.log[day]?.[t.id] || 0) > 0 ? 1 : 0;
+    units.push({ done: p === 1, progress: p, weight: weightOf(t) });
   }
-  for (const g of state.groups.filter(g => g.freq === 'daily')) {
-    const { members, sum } = groupProgress(state, g, day);
-    if (members.length) units.push({ done: sum >= 1 });
+  for (const g of (s.groups || []).filter(g => g.freq === 'daily')) {
+    const { members, sum } = groupProgress(s, g, day);
+    if (members.length) units.push({ done: sum >= 1, progress: Math.min(1, sum), weight: Math.max(...members.map(weightOf)) });
   }
   return units;
+}
+
+// ---------- day score & streak ----------
+
+export const GOOD_DAY = 0.7; // a day scoring 70% or more is a "good day"
+
+// Difficulty-weighted share of the day's required daily tasks (0..1), or null if there were none.
+export function dayScore(day, s = state) {
+  const units = dailyUnits(day, s);
+  const total = units.reduce((a, u) => a + u.weight, 0);
+  return total ? units.reduce((a, u) => a + u.weight * u.progress, 0) / total : null;
+}
+
+// Good days in a row. Days without daily tasks are skipped (they neither break nor grow it).
+// Today only counts once it is good, so an unfinished today never breaks the streak.
+export function streakInfo(s = state, today = todayKey()) {
+  let current = 0, best = 0, run = 0;
+  for (let d = s.createdDay; d < today; d = addDays(d, 1)) {
+    const sc = dayScore(d, s);
+    if (sc === null) continue;
+    run = sc >= GOOD_DAY ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  const todayScore = dayScore(today, s);
+  const todayGood = todayScore !== null && todayScore >= GOOD_DAY;
+  current = run + (todayGood ? 1 : 0);
+  return { current, best: Math.max(best, current), todayScore, todayGood };
 }
 
 // Returns true if it counted (false if already done / weekly goal full).

@@ -98,6 +98,19 @@ h2 small { color: var(--muted); font-size: 13px; font-weight: 500; }
 .bar, .hbar { height: 8px; background: var(--card-2); border-radius: 99px; overflow: hidden; }
 .bar i, .hbar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .4s; }
 .hbar { height: 6px; margin-top: 8px; }
+.streak-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; color: var(--muted); font-size: 14px; }
+.streak { display: flex; align-items: center; gap: 6px; }
+.streak b { font-size: 22px; color: var(--text); }
+.streak .flame { font-size: 22px; filter: grayscale(1); opacity: .45; transition: filter .3s, opacity .3s; }
+.streak.lit .flame { filter: none; opacity: 1; }
+.streak.lit b { color: var(--gold); }
+.streak.pop .flame { animation: pop .6s ease-out; }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.7) rotate(-10deg); } 100% { transform: scale(1); } }
+.bar.goal { position: relative; overflow: visible; }
+.bar.goal i { background: var(--warn); }
+.bar.goal.good i { background: var(--accent); }
+.bar.goal em { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); opacity: .5; border-radius: 2px; }
+.progress-text.sub { margin: 8px 0 0; font-size: 13px; }
 .hbar i.warn { background: var(--warn); }
 .hbar i.bad { background: var(--bad); }
 
