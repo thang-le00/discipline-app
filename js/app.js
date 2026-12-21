@@ -1,0 +1,419 @@
+// app.js — the screens (Today, Island, Shop, More) and what buttons do.
+
+import * as S from './store.js';
+import { drawIsland } from './island.js';
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const view = $('#view');
+const sheet = $('#sheet');
+
+// Makes user text safe to put into HTML.
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const CHECK = '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+let tab = ['today', 'island', 'shop', 'more'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+let world = null;      // latest computed island state
+let frame = 0;         // water animation frame
+let shownDay = S.todayKey();
+
+// ---------- small UI helpers ----------
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+const coinPill = () => `<div class="coins"><span>🪙</span><b>${S.getState().coins}</b></div>`;
+
+function header(eyebrow, title) {
+  return `<header class="top"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1></div>${coinPill()}</header>`;
+}
+
+function statusPill(health) {
+  const st = S.healthStatus(health);
+  return `<span class="pill ${st.cls}">${st.label}</span>`;
+}
+
+// ---------- TODAY ----------
+
+function taskRow(t, day) {
+  const meta = `${t.freq === 'daily' ? 'Daily' : `${t.target}× per week`} · +${t.coins} 🪙`;
+  if (t.freq === 'daily') {
+    const done = !!S.doneOn(t.id, day);
+    return `<li class="task ${t.kind} ${done ? 'done' : ''}">
+      <button class="check" data-action="toggle" data-id="${t.id}" aria-label="Mark done">${done ? CHECK : ''}</button>
+      <div class="t-body" data-action="toggle" data-id="${t.id}">
+        <div class="t-title">${esc(t.title)}</div><div class="t-meta">${meta}</div>
+      </div>
+      <button class="icon-btn" data-action="edit-task" data-id="${t.id}" aria-label="Edit">⋯</button>
+    </li>`;
+  }
+  const n = S.weekCount(S.getState(), t.id, day);
+  const full = n >= t.target;
+  const dots = Array.from({ length: t.target }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+  return `<li class="task ${t.kind} ${full ? 'done' : ''}">
+    <button class="check weekly" data-action="plus" data-id="${t.id}" aria-label="Add one">${full ? CHECK : `${n}/${t.target}`}</button>
+    <div class="t-body" data-action="plus" data-id="${t.id}">
+      <div class="t-title">${esc(t.title)}</div>
+      <div class="t-meta">${meta}<span class="dots">${dots}</span></div>
+    </div>
+    ${S.doneOn(t.id, day) ? `<button class="icon-btn" data-action="minus" data-id="${t.id}" aria-label="Undo one">↺</button>` : ''}
+    <button class="icon-btn" data-action="edit-task" data-id="${t.id}" aria-label="Edit">⋯</button>
+  </li>`;
+}
+
+function renderToday() {
+  const s = S.getState(), day = S.todayKey(), date = S.parseDay(day);
+  const tasks = S.activeTasks();
+  const required = tasks.filter(t => t.kind === 'required');
+  const bonus = tasks.filter(t => t.kind === 'bonus');
+  const daily = required.filter(t => t.freq === 'daily');
+  const done = daily.filter(t => S.doneOn(t.id, day)).length;
+  const pct = daily.length ? Math.round(done / daily.length * 100) : 0;
+
+  const groups = s.categories.map(c => {
+    const list = required.filter(t => t.categoryId === c.id);
+    if (!list.length) return '';
+    const health = world.regions[c.id]?.health ?? 100;
+    return `<div class="cat-head"><span>${c.emoji} ${esc(c.name)}</span>${statusPill(health)}</div>
+      <ul class="tasks">${list.map(t => taskRow(t, day)).join('')}</ul>`;
+  }).join('');
+
+  view.innerHTML = `
+    ${header(date.toLocaleDateString('en-US', { weekday: 'long' }), date.toLocaleDateString('en-US', { day: 'numeric', month: 'long' }))}
+    <button class="island-preview" data-go="island" aria-label="Open island"><canvas class="island-canvas"></canvas></button>
+    <div class="card progress">
+      <div class="progress-text"><span><b>${done}/${daily.length}</b> required today</span><span>${done === daily.length && daily.length ? 'All done 🎉' : `${pct}%`}</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+    </div>
+    <h2>Required <small>grow your island</small></h2>
+    ${groups || '<p class="empty">No required tasks yet.</p>'}
+    <h2>Bonus <small>smaller rewards</small></h2>
+    ${bonus.length ? `<ul class="tasks">${bonus.map(t => taskRow(t, day)).join('')}</ul>` : '<p class="empty">No bonus tasks yet.</p>'}
+    <button class="btn-add" data-action="new-task">+ New task</button>`;
+}
+
+// ---------- ISLAND ----------
+
+function renderIsland() {
+  const s = S.getState();
+  const regions = s.categories.map(c => {
+    const r = world.regions[c.id] || { growth: 0, health: 100 };
+    const st = S.healthStatus(r.health);
+    return `<li class="card region">
+      <span class="r-emoji">${c.emoji}</span>
+      <div class="r-main">
+        <div class="r-head"><b>${esc(c.name)}</b>${statusPill(r.health)}</div>
+        <div class="r-meta">${S.THEMES[c.theme].icon} ${S.THEMES[c.theme].label} · ${S.ARROWS[c.dir]} ${S.DIRECTIONS[c.dir]} · ${r.growth} growth</div>
+        <div class="hbar"><i class="${st.cls}" style="width:${r.health}%"></i></div>
+      </div>
+    </li>`;
+  }).join('');
+  view.innerHTML = `
+    ${header(`${s.categories.length} regions`, 'Your island')}
+    <div class="island-big"><canvas class="island-canvas"></canvas></div>
+    <ul class="regions">${regions}</ul>
+    <div class="card explain">
+      <p>✅ <b>Required tasks</b> make their region grow: more land, bigger trees, buildings…</p>
+      <p>🥀 <b>Missing them</b> costs health. The region wilts, weeds and vines take over and the house starts to crack. At 0 health you lose land.</p>
+      <p>💚 Doing your tasks again heals everything.</p>
+    </div>`;
+}
+
+// ---------- SHOP ----------
+
+function renderShop() {
+  const s = S.getState();
+  const rewards = s.rewards.map(r => {
+    const missing = r.cost - s.coins;
+    return `<li class="card reward">
+      <span class="r-emoji">${esc(r.emoji)}</span>
+      <div class="r-main"><b>${esc(r.title)}</b><small>${r.cost} 🪙</small></div>
+      <button class="btn buy" data-action="buy" data-id="${r.id}" ${missing > 0 ? 'disabled' : ''}>${missing > 0 ? `${missing} more` : 'Buy'}</button>
+      <button class="icon-btn" data-action="edit-reward" data-id="${r.id}" aria-label="Edit">⋯</button>
+    </li>`;
+  }).join('');
+  const history = s.purchases.slice(0, 30).map(p =>
+    `<li><span>${esc(p.emoji)} ${esc(p.title)}</span><span class="muted">${S.parseDay(p.day).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })} · −${p.cost}</span></li>`).join('');
+  view.innerHTML = `
+    ${header('Spend your coins', 'Reward shop')}
+    <ul class="rewards">${rewards || '<p class="empty">No rewards yet. Add something you look forward to!</p>'}</ul>
+    <button class="btn-add" data-action="new-reward">+ New reward</button>
+    ${history ? `<h2>History</h2><ul class="card history">${history}</ul>` : ''}`;
+}
+
+// ---------- MORE ----------
+
+function renderMore() {
+  const s = S.getState();
+  const cats = s.categories.map(c => `<li class="card cat-row">
+      <span class="r-emoji">${c.emoji}</span>
+      <div class="r-main"><b>${esc(c.name)}</b><small>${S.THEMES[c.theme].icon} ${S.THEMES[c.theme].label} · ${S.ARROWS[c.dir]} ${S.DIRECTIONS[c.dir]}</small></div>
+      <button class="icon-btn" data-action="edit-cat" data-id="${c.id}" aria-label="Edit">⋯</button>
+    </li>`).join('');
+  view.innerHTML = `
+    ${header('Settings', 'More')}
+    <h2>Categories <small>each one is a region</small></h2>
+    <ul class="cats">${cats}</ul>
+    ${s.categories.length < S.RULES.MAX_CATEGORIES ? '<button class="btn-add" data-action="new-cat">+ New category</button>' : ''}
+    <h2>Backup</h2>
+    <div class="card">
+      <p class="muted">Your data is stored only on this device. Save a backup file (e.g. send it to yourself on Discord) and import it on another device to see your island there.</p>
+      <div class="row">
+        <button class="btn" data-action="export">⬆️ Save backup</button>
+        <button class="btn" data-action="import">⬇️ Import backup</button>
+      </div>
+      <input type="file" id="import-file" accept=".json,application/json" hidden>
+    </div>
+    <h2>Danger zone</h2>
+    <button class="btn danger wide" data-action="reset">Reset everything</button>
+    <p class="footer muted">Discipline · made with 💪</p>`;
+  $('#import-file').addEventListener('change', onImportFile);
+}
+
+// ---------- rendering ----------
+
+const RENDER = { today: renderToday, island: renderIsland, shop: renderShop, more: renderMore };
+
+function render() {
+  world = S.computeWorld();
+  RENDER[tab]();
+  drawIslands();
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+}
+
+function drawIslands() {
+  document.querySelectorAll('.island-canvas').forEach(c => drawIsland(c, S.getState().categories, world, frame));
+}
+
+function setTab(name) {
+  tab = name;
+  history.replaceState(null, '', `#${name}`);
+  render();
+  window.scrollTo(0, 0);
+}
+
+// ---------- sheets (pop-up forms) ----------
+
+function openSheet(html, { onSave, onDelete } = {}) {
+  sheet.innerHTML = `<form class="sheet-form">${html}
+    <div class="row">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+    ${onDelete ? '<button type="button" class="btn danger wide" data-delete>Delete</button>' : ''}
+  </form>`;
+  const form = $('form', sheet);
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if (onSave(Object.fromEntries(new FormData(form))) !== false) { sheet.close(); render(); }
+  });
+  $('[data-close]', sheet).onclick = () => sheet.close();
+  if (onDelete) $('[data-delete]', sheet).onclick = () => { if (onDelete() !== false) { sheet.close(); render(); } };
+  sheet.showModal();
+  return form;
+}
+
+const seg = (name, options, value) => `<div class="seg">${options.map(([v, label]) =>
+  `<label><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div>`;
+
+function openTaskSheet(id) {
+  const s = S.getState();
+  if (!s.categories.length) return toast('Add a category first (More tab)');
+  const t = s.tasks.find(t => t.id === id) || { kind: 'required', freq: 'daily', target: 3, coins: S.RULES.COINS_REQUIRED, categoryId: s.categories[0].id, title: '' };
+  const form = openSheet(`
+    <h2>${id ? 'Edit task' : 'New task'}</h2>
+    <label>Name<input name="title" required maxlength="60" value="${esc(t.title)}" placeholder="e.g. 50 push-ups"></label>
+    <label>Category<select name="categoryId">${s.categories.map(c => `<option value="${c.id}" ${c.id === t.categoryId ? 'selected' : ''}>${c.emoji} ${esc(c.name)}</option>`).join('')}</select></label>
+    <div class="field"><span>Type</span>${seg('kind', [['required', 'Required'], ['bonus', 'Bonus']], t.kind)}
+      <small class="hint" data-hint></small></div>
+    <div class="field"><span>How often</span>${seg('freq', [['daily', 'Every day'], ['weekly', 'X times a week']], t.freq)}</div>
+    <label data-weekly>Times per week<input type="number" name="target" min="1" max="14" value="${t.target}"></label>
+    <label>Coins<input type="number" name="coins" min="0" max="10000" value="${t.coins}" inputmode="numeric"></label>`, {
+    onSave: d => S.saveTask({
+      id, title: d.title.trim(), categoryId: d.categoryId, kind: d.kind, freq: d.freq,
+      target: d.freq === 'weekly' ? Math.max(1, Number(d.target) || 1) : 1,
+      coins: Math.max(0, Number(d.coins) || 0),
+    }),
+    onDelete: id && (() => confirm(`Delete "${t.title}"?`) && (S.deleteTask(id), true)),
+  });
+  let coinsTouched = !!id;
+  form.coins.addEventListener('input', () => { coinsTouched = true; });
+  const update = () => {
+    const kind = form.kind.value;
+    $('[data-weekly]', form).hidden = form.freq.value !== 'weekly';
+    $('[data-hint]', form).textContent = kind === 'required'
+      ? 'Grows your island. Missing it makes the region wilt.'
+      : 'Only coins, no growth, no punishment.';
+    if (!coinsTouched) form.coins.value = kind === 'required' ? S.RULES.COINS_REQUIRED : S.RULES.COINS_BONUS;
+  };
+  form.addEventListener('change', update);
+  update();
+}
+
+function openCategorySheet(id) {
+  const c = S.category(id) || { name: '', emoji: '⭐', theme: 'forest' };
+  openSheet(`
+    <h2>${id ? 'Edit category' : 'New category'}</h2>
+    <div class="row">
+      <label class="emoji-field">Emoji<input name="emoji" required maxlength="8" value="${esc(c.emoji)}"></label>
+      <label class="grow">Name<input name="name" required maxlength="24" value="${esc(c.name)}" placeholder="e.g. Study"></label>
+    </div>
+    <label>Region look<select name="theme">${Object.entries(S.THEMES).map(([k, th]) => `<option value="${k}" ${k === c.theme ? 'selected' : ''}>${th.icon} ${th.label}</option>`).join('')}</select></label>`, {
+    onSave: d => S.saveCategory({ id, name: d.name.trim(), emoji: d.emoji.trim(), theme: d.theme }),
+    onDelete: id && (() => confirm(`Delete "${c.name}"? Its tasks are removed and its land disappears.`) && (S.deleteCategory(id), true)),
+  });
+}
+
+function openRewardSheet(id) {
+  const r = S.getState().rewards.find(r => r.id === id) || { title: '', emoji: '🎁', cost: 50 };
+  openSheet(`
+    <h2>${id ? 'Edit reward' : 'New reward'}</h2>
+    <div class="row">
+      <label class="emoji-field">Emoji<input name="emoji" required maxlength="8" value="${esc(r.emoji)}"></label>
+      <label class="grow">Reward<input name="title" required maxlength="40" value="${esc(r.title)}" placeholder="e.g. 1h gaming"></label>
+    </div>
+    <label>Price in coins<input type="number" name="cost" min="1" max="100000" value="${r.cost}" inputmode="numeric"></label>`, {
+    onSave: d => S.saveReward({ id, title: d.title.trim(), emoji: d.emoji.trim(), cost: Math.max(1, Number(d.cost) || 1) }),
+    onDelete: id && (() => confirm(`Delete "${r.title}"?`) && (S.deleteReward(id), true)),
+  });
+}
+
+// "While you were away" report after missed days.
+function checkMissed() {
+  const s = S.getState(), today = S.todayKey();
+  if (s.lastSeenDay >= today) return;
+  const since = s.lastSeenDay;
+  const events = S.computeWorld().events.filter(e => e.day >= since && e.day < today);
+  S.markSeen();
+  if (!events.length) return;
+  const byCat = {};
+  for (const e of events) (byCat[e.categoryId] ??= { miss: 0, loss: 0 })[e.kind]++;
+  const lines = Object.entries(byCat).map(([id, n]) => {
+    const c = S.category(id);
+    if (!c) return '';
+    const parts = [n.miss && `${n.miss} missed 🥀`, n.loss && `lost land ${n.loss}×`].filter(Boolean);
+    return `<li>${c.emoji} <b>${esc(c.name)}</b>: ${parts.join(' · ')}</li>`;
+  }).join('');
+  sheet.innerHTML = `<div class="sheet-form">
+    <h2>While you were away…</h2>
+    <p class="muted">Some required tasks were missed, so parts of your island are wilting.</p>
+    <ul class="report">${lines}</ul>
+    <button class="btn primary wide" data-close>Let's fix it 💪</button></div>`;
+  $('[data-close]', sheet).onclick = () => sheet.close();
+  sheet.showModal();
+}
+
+// ---------- backup ----------
+
+async function doExport() {
+  const name = `discipline-backup-${S.todayKey()}.json`;
+  const file = new File([S.exportJSON()], name, { type: 'application/json' });
+  // On a phone, open the share menu (→ Discord, Files, …)
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+async function onImportFile(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!confirm('Replace ALL data on this device with this backup?')) return;
+  try {
+    S.importJSON(await file.text());
+    toast('Backup imported ✅');
+    render();
+  } catch (err) {
+    alert(err.message || 'Could not read that file.');
+  }
+}
+
+// ---------- button clicks ----------
+
+const ACTIONS = {
+  toggle(id) {
+    const t = S.getState().tasks.find(t => t.id === id);
+    if (S.doneOn(id, S.todayKey())) { S.undoTask(t); render(); return; }
+    S.completeTask(t);
+    celebrate(t);
+  },
+  plus(id) {
+    const t = S.getState().tasks.find(t => t.id === id);
+    if (S.completeTask(t)) celebrate(t);
+    else toast('Weekly goal already reached 💪');
+  },
+  minus(id) { S.undoTask(S.getState().tasks.find(t => t.id === id)); render(); },
+  'new-task': () => openTaskSheet(null),
+  'edit-task': openTaskSheet,
+  'new-cat': () => openCategorySheet(null),
+  'edit-cat': openCategorySheet,
+  'new-reward': () => openRewardSheet(null),
+  'edit-reward': openRewardSheet,
+  buy(id) {
+    const r = S.getState().rewards.find(r => r.id === id);
+    if (!confirm(`Buy "${r.title}" for ${r.cost} coins?`)) return;
+    if (S.buyReward(id)) { toast(`Enjoy: ${r.emoji} ${r.title}! 🎉`); render(); }
+  },
+  export: doExport,
+  import: () => $('#import-file').click(),
+  reset() {
+    if (confirm('Delete ALL your data and start over? This cannot be undone.')) { S.resetAll(); render(); toast('Fresh start 🌱'); }
+  },
+};
+
+function celebrate(t) {
+  const day = S.todayKey();
+  render();
+  const cat = S.category(t.categoryId);
+  if (t.kind === 'bonus') return toast(`+${t.coins} 🪙 bonus!`);
+  const daily = S.activeTasks().filter(x => x.kind === 'required' && x.freq === 'daily');
+  if (t.freq === 'daily' && daily.every(x => S.doneOn(x.id, day))) toast('All required tasks done! Your island thrives 🌳');
+  else toast(`+${t.coins} 🪙 · ${cat ? `${cat.emoji} ${cat.name} grows` : 'done'}`);
+}
+
+view.addEventListener('click', e => {
+  const el = e.target.closest('[data-action],[data-go]');
+  if (!el) return;
+  if (el.dataset.go) return setTab(el.dataset.go);
+  ACTIONS[el.dataset.action]?.(el.dataset.id, el);
+});
+
+document.querySelector('.tabbar').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]');
+  if (b) setTab(b.dataset.tab);
+});
+
+// close a sheet by tapping the dark background
+sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
+
+// ---------- start ----------
+
+S.load();
+render();
+checkMissed();
+
+// animate the water, and notice when a new day starts
+setInterval(() => {
+  if (S.todayKey() !== shownDay) { shownDay = S.todayKey(); render(); checkMissed(); return; }
+  if (document.hidden) return;
+  frame = (frame + 1) % 4;
+  drawIslands();
+}, 700);
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && S.todayKey() !== shownDay) { shownDay = S.todayKey(); render(); checkMissed(); }
+});
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

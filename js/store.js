@@ -1,0 +1,298 @@
+// store.js — your DATA and the GAME RULES. Nothing here draws on screen.
+//
+// Everything is saved in the browser's localStorage (only on this device).
+// The island is not saved: it is re-calculated from your task history every
+// time ("replay"), so undoing a task or editing things never breaks it.
+
+const STORAGE_KEY = 'discipline-app';
+
+// Tweak these numbers to make the game easier or harder.
+export const RULES = {
+  HEAL: 10,           // health a region gains per completed required task
+  DAMAGE: 15,         // health a region loses per missed required task
+  LOSS: 2,            // growth lost per miss once a region's health is already 0
+  COINS_REQUIRED: 10, // default coins for a required task
+  COINS_BONUS: 3,     // default coins for a bonus task
+  MAX_CATEGORIES: 8,
+};
+
+export const THEMES = {
+  forest:   { label: 'Forest',        icon: '🌲' },
+  mountain: { label: 'Mountains',     icon: '⛰️' },
+  garden:   { label: 'Flower garden', icon: '🌸' },
+  farm:     { label: 'Farm fields',   icon: '🌾' },
+  lake:     { label: 'Lake',          icon: '🪷' },
+  village:  { label: 'Village',       icon: '🏘️' },
+};
+
+// Each category grows in one of 8 directions (0 = east, going anticlockwise).
+export const DIRECTIONS = ['East', 'North-East', 'North', 'North-West', 'West', 'South-West', 'South', 'South-East'];
+export const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
+const DIR_ORDER = [0, 4, 2, 6, 1, 5, 3, 7]; // which free direction a new category gets
+
+// ---------- dates (as text like "2026-12-21") ----------
+
+const pad = n => String(n).padStart(2, '0');
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const todayKey = () => dayKey();
+
+export function parseDay(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d, 12); // noon avoids daylight-saving surprises
+}
+export function addDays(key, n) {
+  const d = parseDay(key);
+  d.setDate(d.getDate() + n);
+  return dayKey(d);
+}
+export function weekStart(key) { // the Monday of that week
+  const d = parseDay(key);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return dayKey(d);
+}
+export const isSunday = key => parseDay(key).getDay() === 0;
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+// ---------- state ----------
+
+let state = null;
+export const getState = () => state;
+
+function exampleState() {
+  const today = todayKey();
+  const task = (title, categoryId, kind, freq, target = 1) => ({
+    id: uid(), title, categoryId, kind, freq, target,
+    coins: kind === 'required' ? RULES.COINS_REQUIRED : RULES.COINS_BONUS,
+    createdDay: today, archivedDay: null,
+  });
+  return {
+    version: 1,
+    createdDay: today,
+    lastSeenDay: today,
+    coins: 0,
+    categories: [
+      { id: 'fit', name: 'Fitness', emoji: '💪', theme: 'forest', dir: 0 },
+      { id: 'mind', name: 'Mind', emoji: '📚', theme: 'mountain', dir: 2 },
+      { id: 'home', name: 'Home', emoji: '🏠', theme: 'village', dir: 4 },
+      { id: 'health', name: 'Health', emoji: '❤️', theme: 'garden', dir: 6 },
+    ],
+    tasks: [
+      task('50 push-ups', 'fit', 'required', 'daily'),
+      task('Gym session', 'fit', 'required', 'weekly', 3),
+      task('Read 10 pages', 'mind', 'required', 'daily'),
+      task('Tidy up for 10 min', 'home', 'required', 'daily'),
+      task('Drink 2L of water', 'health', 'required', 'daily'),
+      task('Extra set of reps', 'fit', 'bonus', 'daily'),
+      task('In bed before midnight', 'health', 'bonus', 'daily'),
+    ],
+    rewards: [
+      { id: uid(), title: '1h gaming', emoji: '🎮', cost: 60 },
+      { id: uid(), title: 'Movie night', emoji: '🎬', cost: 100 },
+      { id: uid(), title: 'Cheat meal', emoji: '🍕', cost: 150 },
+    ],
+    purchases: [],
+    log: {}, // { "2026-12-21": { taskId: timesDone } }
+  };
+}
+
+function isValid(s) {
+  return s && s.version === 1 && typeof s.createdDay === 'string' &&
+    Array.isArray(s.tasks) && Array.isArray(s.categories) && s.log && typeof s.log === 'object';
+}
+
+function normalize(s) {
+  s.rewards ??= [];
+  s.purchases ??= [];
+  s.coins = Number(s.coins) || 0;
+  s.lastSeenDay ??= todayKey();
+  return s;
+}
+
+export function load() {
+  try { state = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch { state = null; }
+  state = isValid(state) ? normalize(state) : exampleState();
+  save();
+  return state;
+}
+
+export function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+// ---------- reading tasks ----------
+
+export const activeOn = (task, day) => task.createdDay <= day && (!task.archivedDay || day < task.archivedDay);
+export const activeTasks = () => state.tasks.filter(t => !t.archivedDay);
+export const doneOn = (taskId, day) => state.log[day]?.[taskId] || 0;
+export const category = id => state.categories.find(c => c.id === id);
+
+export function weekCount(s, taskId, day) {
+  const start = weekStart(day);
+  let n = 0;
+  for (let i = 0; i < 7; i++) n += s.log[addDays(start, i)]?.[taskId] || 0;
+  return n;
+}
+
+// ---------- doing tasks ----------
+
+function setDone(taskId, day, n) {
+  state.log[day] ??= {};
+  if (n > 0) state.log[day][taskId] = n;
+  else {
+    delete state.log[day][taskId];
+    if (!Object.keys(state.log[day]).length) delete state.log[day];
+  }
+}
+
+// Returns true if it counted (false if already done / weekly goal full).
+export function completeTask(task) {
+  const day = todayKey();
+  if (task.freq === 'daily' ? doneOn(task.id, day) : weekCount(state, task.id, day) >= task.target) return false;
+  setDone(task.id, day, doneOn(task.id, day) + 1);
+  state.coins += task.coins;
+  save();
+  return true;
+}
+
+// Undo one completion from today.
+export function undoTask(task) {
+  const day = todayKey();
+  const n = doneOn(task.id, day);
+  if (!n) return false;
+  setDone(task.id, day, n - 1);
+  state.coins -= task.coins;
+  save();
+  return true;
+}
+
+// ---------- editing ----------
+
+export function saveTask(data) {
+  const existing = state.tasks.find(t => t.id === data.id);
+  if (existing) Object.assign(existing, data);
+  else state.tasks.push({ ...data, id: uid(), createdDay: todayKey(), archivedDay: null });
+  save();
+}
+
+// Tasks are never fully erased, only "archived", so your history stays correct.
+export function deleteTask(id) {
+  const t = state.tasks.find(t => t.id === id);
+  if (t) t.archivedDay = todayKey();
+  save();
+}
+
+export function saveCategory(data) {
+  const existing = category(data.id);
+  if (existing) Object.assign(existing, data);
+  else {
+    const used = new Set(state.categories.map(c => c.dir));
+    const dir = DIR_ORDER.find(d => !used.has(d)) ?? 0;
+    state.categories.push({ ...data, id: uid(), dir });
+  }
+  save();
+}
+
+export function deleteCategory(id) {
+  state.categories = state.categories.filter(c => c.id !== id);
+  for (const t of state.tasks) if (t.categoryId === id && !t.archivedDay) t.archivedDay = todayKey();
+  save();
+}
+
+export function saveReward(data) {
+  const existing = state.rewards.find(r => r.id === data.id);
+  if (existing) Object.assign(existing, data);
+  else state.rewards.push({ ...data, id: uid() });
+  save();
+}
+
+export function deleteReward(id) {
+  state.rewards = state.rewards.filter(r => r.id !== id);
+  save();
+}
+
+export function buyReward(id) {
+  const r = state.rewards.find(r => r.id === id);
+  if (!r || state.coins < r.cost) return false;
+  state.coins -= r.cost;
+  state.purchases.unshift({ day: todayKey(), title: r.title, emoji: r.emoji, cost: r.cost });
+  save();
+  return true;
+}
+
+export function markSeen() {
+  state.lastSeenDay = todayKey();
+  save();
+}
+
+// ---------- backup ----------
+
+export function exportJSON() {
+  return JSON.stringify({ app: 'discipline-app', exportedAt: new Date().toISOString(), data: state }, null, 2);
+}
+
+export function importJSON(text) {
+  const obj = JSON.parse(text);
+  const data = obj?.data ?? obj;
+  if (!isValid(data)) throw new Error('This file is not a Discipline backup.');
+  state = normalize(data);
+  save();
+}
+
+export function resetAll() {
+  state = exampleState();
+  save();
+}
+
+// ---------- the game: replay history to get each region's growth + health ----------
+
+export function healthStatus(h) {
+  if (h >= 60) return { tier: 0, label: 'Thriving', cls: 'good' };
+  if (h >= 30) return { tier: 1, label: 'Wilting', cls: 'warn' };
+  return { tier: 2, label: 'Overgrown', cls: 'bad' };
+}
+
+export function computeWorld(s = state, today = todayKey()) {
+  const regions = {};
+  for (const c of s.categories) regions[c.id] = { growth: 0, health: 100 };
+  const events = []; // misses, for the "while you were away" report
+  const required = s.tasks.filter(t => t.kind === 'required');
+
+  const miss = (task, day, times) => {
+    const r = regions[task.categoryId];
+    if (!r) return;
+    for (let i = 0; i < times; i++) {
+      if (r.health > 0) {
+        r.health = Math.max(0, r.health - RULES.DAMAGE);
+        events.push({ day, categoryId: task.categoryId, title: task.title, kind: 'miss' });
+      } else {
+        r.growth = Math.max(0, r.growth - RULES.LOSS);
+        events.push({ day, categoryId: task.categoryId, title: task.title, kind: 'loss' });
+      }
+    }
+  };
+
+  for (let day = s.createdDay, i = 0; day <= today && i < 5000; day = addDays(day, 1), i++) {
+    const log = s.log[day] || {};
+    // 1) what you did that day makes regions grow and heal
+    for (const t of required) {
+      const r = regions[t.categoryId], n = log[t.id] || 0;
+      if (n && r && activeOn(t, day)) {
+        r.growth += n;
+        r.health = Math.min(100, r.health + RULES.HEAL * n);
+      }
+    }
+    // 2) once a day is over, missed required tasks hurt
+    if (day < today) {
+      for (const t of required) {
+        if (!activeOn(t, day)) continue;
+        if (t.freq === 'daily' && !log[t.id]) miss(t, day, 1);
+        if (t.freq === 'weekly' && isSunday(day) && t.createdDay <= weekStart(day)) {
+          const missing = t.target - weekCount(s, t.id, day);
+          if (missing > 0) miss(t, day, missing);
+        }
+      }
+    }
+  }
+  return { regions, events };
+}
