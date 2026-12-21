@@ -102,6 +102,9 @@ h2 small { color: var(--muted); font-size: 13px; font-weight: 500; }
 .hbar i.bad { background: var(--bad); }
 
 .cat-head { display: flex; justify-content: space-between; align-items: center; margin: 16px 4px 8px; font-weight: 600; color: var(--muted); }
+.group-head small { font-weight: 400; font-size: 12px; opacity: .75; margin-left: 4px; }
+.pill:not(.good):not(.warn):not(.bad) { background: var(--card-2); color: var(--text, #fff); }
+.tasks.group { box-shadow: inset 3px 0 0 #8f7cf7; }
 
 ul { list-style: none; margin: 0; padding: 0; }
 .tasks { background: var(--card); border-radius: var(--radius); overflow: hidden; }
@@ -175,7 +178,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .sheet-form { display: grid; gap: 14px; padding: 20px 18px calc(env(safe-area-inset-bottom) + 20px); }
 .sheet-form h2 { margin: 0 0 4px; }
 .sheet-form label, .field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.sheet-form label[hidden] { display: none; }
+.sheet-form label[hidden], .sheet-form [hidden] { display: none; }
 .sheet-form input:not([type=radio]), .sheet-form select {
   width: 100%; font-size: 16px; /* 16px stops iPhone from zooming in */
   background: var(--card-2); border: 1px solid var(--line); border-radius: 12px;

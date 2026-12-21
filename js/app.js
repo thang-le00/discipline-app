@@ -43,9 +43,9 @@ function statusPill(health) {
 
 // ---------- TODAY ----------
 
-function taskRow(t, day) {
+function taskRow(t, day, emoji) {
   const diff = S.DIFFICULTY[t.difficulty] || S.DIFFICULTY.medium;
-  const meta = `<span class="diff ${t.difficulty}">${diff.label}</span>${t.freq === 'daily' ? 'Daily' : `${t.target}× per week`} · +${t.coins} 🪙`;
+  const meta = `${emoji ? `${emoji} ` : ''}<span class="diff ${t.difficulty}">${diff.label}</span>${t.freq === 'daily' ? 'Daily' : `${t.target}× per week`} · +${t.coins} 🪙`;
   if (t.freq === 'daily') {
     const done = !!S.doneOn(t.id, day);
     return `<li class="task ${t.kind} ${done ? 'done' : ''}">
@@ -75,12 +75,22 @@ function renderToday() {
   const tasks = S.activeTasks();
   const required = tasks.filter(t => t.kind === 'required');
   const bonus = tasks.filter(t => t.kind === 'bonus');
-  const daily = required.filter(t => t.freq === 'daily');
-  const done = daily.filter(t => S.doneOn(t.id, day)).length;
-  const pct = daily.length ? Math.round(done / daily.length * 100) : 0;
+  const units = S.dailyUnits(day);
+  const done = units.filter(u => u.done).length;
+  const pct = units.length ? Math.round(done / units.length * 100) : 0;
 
-  const groups = s.categories.map(c => {
-    const list = required.filter(t => t.categoryId === c.id);
+  // either/or groups: one block each, members shown with their category emoji
+  const orBlocks = (s.groups || []).map(g => {
+    const { members, sum } = S.groupProgress(s, g, day);
+    if (!members.length) return '';
+    const p = Math.round(sum * 100);
+    const pill = p >= 100 ? '<span class="pill good">Done ✓</span>' : `<span class="pill">${p}%</span>`;
+    return `<div class="cat-head group-head"><span>🔀 ${esc(g.name)} <small>together ≥ 100%${g.freq === 'weekly' ? ' this week' : ''}</small></span>${pill}</div>
+      <ul class="tasks group">${members.map(t => taskRow(t, day, S.category(t.categoryId)?.emoji)).join('')}</ul>`;
+  }).join('');
+
+  const groups = orBlocks + s.categories.map(c => {
+    const list = required.filter(t => t.categoryId === c.id && !S.groupFor(s, t));
     if (!list.length) return '';
     const health = world.regions[c.id]?.health ?? 100;
     return `<div class="cat-head"><span>${c.emoji} ${esc(c.name)}</span>${statusPill(health)}</div>
@@ -91,7 +101,7 @@ function renderToday() {
     ${header(date.toLocaleDateString('en-US', { weekday: 'long' }), date.toLocaleDateString('en-US', { day: 'numeric', month: 'long' }))}
     <button class="island-preview" data-go="island" aria-label="Open island"><canvas class="island-canvas"></canvas></button>
     <div class="card progress">
-      <div class="progress-text"><span><b>${done}/${daily.length}</b> required today</span><span>${done === daily.length && daily.length ? 'All done 🎉' : `${pct}%`}</span></div>
+      <div class="progress-text"><span><b>${done}/${units.length}</b> required today</span><span>${done === units.length && units.length ?'All done 🎉' : `${pct}%`}</span></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
     </div>
     <h2>Required <small>grow your island</small></h2>
@@ -269,12 +279,19 @@ function openTaskSheet(id) {
       <small class="hint" data-diff-hint></small></div>
     <div class="field"><span>How often</span>${seg('freq', [['daily', 'Every day'], ['weekly', 'X times a week']], t.freq)}</div>
     <label data-weekly>Times per week<input type="number" name="target" min="1" max="14" value="${t.target}"></label>
+    <div class="field" data-group-field><span>Either/or group</span><select name="groupId"></select>
+      <input name="groupName" maxlength="24" placeholder="Group name, e.g. Sport" hidden>
+      <small class="hint">Tasks in one group count together: their % add up, 100% is enough.</small></div>
     <label>Coins<input type="number" name="coins" min="0" max="10000" value="${t.coins}" inputmode="numeric"></label>`, {
-    onSave: d => S.saveTask({
-      id, title: d.title.trim(), categoryId: d.categoryId, kind: d.kind, freq: d.freq, difficulty: d.difficulty,
-      target: d.freq === 'weekly' ? Math.max(1, Number(d.target) || 1) : 1,
-      coins: Math.max(0, Number(d.coins) || 0),
-    }),
+    onSave: d => {
+      let groupId = d.kind === 'required' ? (d.groupId || null) : null;
+      if (groupId === '__new') groupId = S.createGroup(d.groupName.trim() || 'Group', d.freq);
+      return S.saveTask({
+        id, title: d.title.trim(), categoryId: d.categoryId, kind: d.kind, freq: d.freq, difficulty: d.difficulty,
+        target: d.freq === 'weekly' ? Math.max(1, Number(d.target) || 1) : 1,
+        coins: Math.max(0, Number(d.coins) || 0), groupId,
+      });
+    },
     onDelete: id && (() => confirm(`Delete "${t.title}"?`) && (S.deleteTask(id), true)),
   });
   // coins follow type + difficulty automatically, unless you typed your own number
@@ -290,6 +307,13 @@ function openTaskSheet(id) {
       ? `Counts ${S.DIFFICULTY[diff].weight}× for growth, and ${S.DIFFICULTY[diff].weight}× when missed.`
       : 'Harder bonus tasks give more coins.';
     if (!coinsTouched) form.coins.value = S.defaultCoins(kind, diff);
+    // group choices: only groups with the same "how often"
+    $('[data-group-field]', form).hidden = kind !== 'required';
+    const sel = form.groupId, prev = sel.options.length ? sel.value : (t.groupId || '');
+    const opts = [['', 'None'], ...(s.groups || []).filter(g => g.freq === form.freq.value).map(g => [g.id, `🔀 ${g.name}`]), ['__new', '+ New group…']];
+    sel.innerHTML = opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+    sel.value = opts.some(([v]) => v === prev) ? prev : '';
+    form.groupName.hidden = sel.value !== '__new';
   };
   form.addEventListener('change', update);
   update();
@@ -408,8 +432,7 @@ function celebrate(t) {
   render();
   const cat = S.category(t.categoryId);
   if (t.kind === 'bonus') return toast(`+${t.coins} 🪙 bonus!`);
-  const daily = S.activeTasks().filter(x => x.kind === 'required' && x.freq === 'daily');
-  if (t.freq === 'daily' && daily.every(x => S.doneOn(x.id, day))) toast('All required tasks done! Your island thrives 🌳');
+  if (t.freq === 'daily' && S.dailyUnits(day).every(u => u.done)) toast('All required tasks done! Your island thrives 🌳');
   else toast(`+${t.coins} 🪙 · ${cat ? `${cat.emoji} ${cat.name} grows` : 'done'}`);
 }
 

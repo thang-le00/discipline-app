@@ -69,8 +69,8 @@ export const getState = () => state;
 
 function exampleState() {
   const today = todayKey();
-  const task = (title, categoryId, kind, freq, difficulty, target = 1) => ({
-    id: uid(), title, categoryId, kind, freq, target, difficulty,
+  const task = (title, categoryId, kind, freq, difficulty, target = 1, groupId = null) => ({
+    id: uid(), title, categoryId, kind, freq, target, difficulty, groupId,
     coins: defaultCoins(kind, difficulty),
     createdDay: today, archivedDay: null,
   });
@@ -87,13 +87,16 @@ function exampleState() {
     ],
     tasks: [
       task('50 push-ups', 'fit', 'required', 'daily', 'medium'),
-      task('Gym session', 'fit', 'required', 'weekly', 'hard', 3),
+      task('Gym session', 'fit', 'required', 'weekly', 'hard', 3, 'sport'),
+      task('Volleyball', 'fit', 'required', 'weekly', 'hard', 3, 'sport'),
       task('Read 10 pages', 'mind', 'required', 'daily', 'medium'),
       task('Tidy up for 10 min', 'home', 'required', 'daily', 'easy'),
       task('Drink 2L of water', 'health', 'required', 'daily', 'easy'),
       task('Extra set of reps', 'fit', 'bonus', 'daily', 'medium'),
       task('In bed before midnight', 'health', 'bonus', 'daily', 'medium'),
     ],
+    // either/or groups: their tasks' percentages only have to add up to 100%
+    groups: [{ id: 'sport', name: 'Sport', freq: 'weekly' }],
     items: [],          // things bought in the shop: { id, type, x, y }
     mascot: 'puppy',    // which character lives on the island
     log: {}, // { "2026-12-21": { taskId: timesDone } }
@@ -107,6 +110,7 @@ function isValid(s) {
 
 function normalize(s) {
   s.items ??= [];
+  s.groups ??= [];
   s.mascot ??= 'puppy';
   for (const t of s.tasks) if (!DIFFICULTY[t.difficulty]) t.difficulty = 'medium'; // older tasks
   s.coins = Number(s.coins) || 0;
@@ -148,6 +152,46 @@ function setDone(taskId, day, n) {
     delete state.log[day][taskId];
     if (!Object.keys(state.log[day]).length) delete state.log[day];
   }
+}
+
+// ---------- either/or groups ----------
+
+// The group a task belongs to (only required tasks with the same rhythm as the group count).
+export function groupFor(s, t) {
+  if (!t.groupId || t.kind !== 'required') return null;
+  return (s.groups || []).find(g => g.id === t.groupId && g.freq === t.freq) || null;
+}
+
+// How much of a task is done (0..1): today for daily tasks, this week for weekly ones.
+export function progressOf(s, t, day) {
+  if (t.freq === 'daily') return (s.log[day]?.[t.id] || 0) > 0 ? 1 : 0;
+  return Math.min(1, weekCount(s, t.id, day) / t.target);
+}
+
+// Active required tasks in a group, and their summed progress (1 = 100% = fulfilled).
+export function groupProgress(s, g, day) {
+  const members = s.tasks.filter(t => activeOn(t, day) && groupFor(s, t) === g);
+  return { members, sum: members.reduce((a, t) => a + progressOf(s, t, day), 0) };
+}
+
+export function createGroup(name, freq) {
+  const g = { id: uid(), name, freq };
+  state.groups.push(g);
+  return g.id;
+}
+
+// Today's daily "units": every ungrouped daily required task, and every daily group, counts once.
+export function dailyUnits(day) {
+  const units = [];
+  for (const t of state.tasks) {
+    if (t.kind !== 'required' || t.freq !== 'daily' || !activeOn(t, day) || groupFor(state, t)) continue;
+    units.push({ done: doneOn(t.id, day) > 0 });
+  }
+  for (const g of state.groups.filter(g => g.freq === 'daily')) {
+    const { members, sum } = groupProgress(state, g, day);
+    if (members.length) units.push({ done: sum >= 1 });
+  }
+  return units;
 }
 
 // Returns true if it counted (false if already done / weekly goal full).
@@ -280,21 +324,34 @@ export function computeWorld(s = state, today = todayKey()) {
   const events = []; // misses, for the "while you were away" report
   const required = s.tasks.filter(t => t.kind === 'required');
 
-  // `times` = how many sessions were missed (weekly 2/3 → 1 missing → only a third of the full penalty).
-  // Harder tasks hurt more when missed.
-  const miss = (task, day, times) => {
+  // `sessions` = how many sessions were missed, can be a fraction
+  // (weekly 2/3 → 1 missing → only a third of the full penalty). Harder tasks hurt more.
+  // Health goes down first; once it is 0, the rest of the penalty takes away growth (land).
+  const miss = (task, day, sessions) => {
     const r = regions[task.categoryId];
-    if (!r) return;
+    if (!r || sessions <= 0) return;
     const w = weightOf(task);
-    for (let i = 0; i < times; i++) {
-      if (r.health > 0) {
-        r.health = Math.max(0, r.health - RULES.DAMAGE * w);
-        events.push({ day, categoryId: task.categoryId, title: task.title, kind: 'miss' });
-      } else {
-        r.growth = Math.max(0, r.growth - RULES.LOSS * w);
-        events.push({ day, categoryId: task.categoryId, title: task.title, kind: 'loss' });
-      }
+    let damage = RULES.DAMAGE * w * sessions;
+    const fromHealth = Math.min(r.health, damage);
+    r.health -= fromHealth;
+    damage -= fromHealth;
+    if (fromHealth > 0) events.push({ day, categoryId: task.categoryId, title: task.title, kind: 'miss' });
+    if (damage > 0.001) {
+      r.growth = Math.max(0, r.growth - RULES.LOSS * w * damage / (RULES.DAMAGE * w));
+      events.push({ day, categoryId: task.categoryId, title: task.title, kind: 'loss' });
     }
+  };
+
+  // An either/or group is fine when its members' progress adds up to 100%.
+  // If not, only the missing part is punished, shared by the members
+  // (in proportion to how much each one is missing).
+  const judgeGroup = (members, day) => {
+    const p = members.map(t => progressOf(s, t, day));
+    const sum = p.reduce((a, b) => a + b, 0);
+    if (sum >= 1) return;
+    const shortfall = 1 - sum;
+    const missingTotal = p.reduce((a, b) => a + (1 - b), 0);
+    members.forEach((t, i) => miss(t, day, t.target * (1 - p[i]) * shortfall / missingTotal));
   };
 
   for (let day = s.createdDay, i = 0; day <= today && i < 5000; day = addDays(day, 1), i++) {
@@ -309,13 +366,15 @@ export function computeWorld(s = state, today = todayKey()) {
     }
     // 2) once a day is over, missed required tasks hurt
     if (day < today) {
+      const counts = t => activeOn(t, day) && (t.freq === 'daily' || (isSunday(day) && t.createdDay <= weekStart(day)));
       for (const t of required) {
-        if (!activeOn(t, day)) continue;
+        if (!counts(t) || groupFor(s, t)) continue;
         if (t.freq === 'daily' && !log[t.id]) miss(t, day, 1);
-        if (t.freq === 'weekly' && isSunday(day) && t.createdDay <= weekStart(day)) {
-          const missing = t.target - weekCount(s, t.id, day);
-          if (missing > 0) miss(t, day, missing);
-        }
+        if (t.freq === 'weekly') miss(t, day, t.target - weekCount(s, t.id, day));
+      }
+      for (const g of s.groups || []) {
+        const members = required.filter(t => counts(t) && groupFor(s, t) === g);
+        if (members.length) judgeGroup(members, day);
       }
     }
   }
