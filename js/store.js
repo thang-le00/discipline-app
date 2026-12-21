@@ -7,14 +7,22 @@
 const STORAGE_KEY = 'discipline-app';
 
 // Tweak these numbers to make the game easier or harder.
+// All of these are "per difficulty point": an Easy task counts 1x, Medium 2x, Hard 3x.
 export const RULES = {
-  HEAL: 10,           // health a region gains per completed required task
-  DAMAGE: 15,         // health a region loses per missed required task
-  LOSS: 2,            // growth lost per miss once a region's health is already 0
-  COINS_REQUIRED: 10, // default coins for a required task
-  COINS_BONUS: 3,     // default coins for a bonus task
+  GROWTH: 0.5,        // growth a region gets per completed required task
+  HEAL: 5,            // health a region gains per completed required task
+  DAMAGE: 8,          // health a region loses per missed required task (or missed session of a weekly task)
+  LOSS: 1,            // growth lost per miss once a region's health is already 0
   MAX_CATEGORIES: 8,
 };
+
+export const DIFFICULTY = {
+  easy:   { label: 'Easy',   weight: 1, coins: 5,  bonusCoins: 2 },
+  medium: { label: 'Medium', weight: 2, coins: 10, bonusCoins: 3 },
+  hard:   { label: 'Hard',   weight: 3, coins: 20, bonusCoins: 5 },
+};
+export const weightOf = task => (DIFFICULTY[task.difficulty] || DIFFICULTY.medium).weight;
+export const defaultCoins = (kind, difficulty) => DIFFICULTY[difficulty][kind === 'required' ? 'coins' : 'bonusCoins'];
 
 export const THEMES = {
   forest:   { label: 'Forest',        icon: '🌲' },
@@ -61,9 +69,9 @@ export const getState = () => state;
 
 function exampleState() {
   const today = todayKey();
-  const task = (title, categoryId, kind, freq, target = 1) => ({
-    id: uid(), title, categoryId, kind, freq, target,
-    coins: kind === 'required' ? RULES.COINS_REQUIRED : RULES.COINS_BONUS,
+  const task = (title, categoryId, kind, freq, difficulty, target = 1) => ({
+    id: uid(), title, categoryId, kind, freq, target, difficulty,
+    coins: defaultCoins(kind, difficulty),
     createdDay: today, archivedDay: null,
   });
   return {
@@ -78,13 +86,13 @@ function exampleState() {
       { id: 'health', name: 'Health', emoji: '❤️', theme: 'garden', dir: 6 },
     ],
     tasks: [
-      task('50 push-ups', 'fit', 'required', 'daily'),
-      task('Gym session', 'fit', 'required', 'weekly', 3),
-      task('Read 10 pages', 'mind', 'required', 'daily'),
-      task('Tidy up for 10 min', 'home', 'required', 'daily'),
-      task('Drink 2L of water', 'health', 'required', 'daily'),
-      task('Extra set of reps', 'fit', 'bonus', 'daily'),
-      task('In bed before midnight', 'health', 'bonus', 'daily'),
+      task('50 push-ups', 'fit', 'required', 'daily', 'medium'),
+      task('Gym session', 'fit', 'required', 'weekly', 'hard', 3),
+      task('Read 10 pages', 'mind', 'required', 'daily', 'medium'),
+      task('Tidy up for 10 min', 'home', 'required', 'daily', 'easy'),
+      task('Drink 2L of water', 'health', 'required', 'daily', 'easy'),
+      task('Extra set of reps', 'fit', 'bonus', 'daily', 'medium'),
+      task('In bed before midnight', 'health', 'bonus', 'daily', 'medium'),
     ],
     items: [],          // things bought in the shop: { id, type, x, y }
     mascot: 'puppy',    // which character lives on the island
@@ -100,6 +108,7 @@ function isValid(s) {
 function normalize(s) {
   s.items ??= [];
   s.mascot ??= 'puppy';
+  for (const t of s.tasks) if (!DIFFICULTY[t.difficulty]) t.difficulty = 'medium'; // older tasks
   s.coins = Number(s.coins) || 0;
   s.lastSeenDay ??= todayKey();
   return s;
@@ -271,15 +280,18 @@ export function computeWorld(s = state, today = todayKey()) {
   const events = []; // misses, for the "while you were away" report
   const required = s.tasks.filter(t => t.kind === 'required');
 
+  // `times` = how many sessions were missed (weekly 2/3 → 1 missing → only a third of the full penalty).
+  // Harder tasks hurt more when missed.
   const miss = (task, day, times) => {
     const r = regions[task.categoryId];
     if (!r) return;
+    const w = weightOf(task);
     for (let i = 0; i < times; i++) {
       if (r.health > 0) {
-        r.health = Math.max(0, r.health - RULES.DAMAGE);
+        r.health = Math.max(0, r.health - RULES.DAMAGE * w);
         events.push({ day, categoryId: task.categoryId, title: task.title, kind: 'miss' });
       } else {
-        r.growth = Math.max(0, r.growth - RULES.LOSS);
+        r.growth = Math.max(0, r.growth - RULES.LOSS * w);
         events.push({ day, categoryId: task.categoryId, title: task.title, kind: 'loss' });
       }
     }
@@ -291,8 +303,8 @@ export function computeWorld(s = state, today = todayKey()) {
     for (const t of required) {
       const r = regions[t.categoryId], n = log[t.id] || 0;
       if (n && r && activeOn(t, day)) {
-        r.growth += n;
-        r.health = Math.min(100, r.health + RULES.HEAL * n);
+        r.growth += RULES.GROWTH * weightOf(t) * n;
+        r.health = Math.min(100, r.health + RULES.HEAL * weightOf(t) * n);
       }
     }
     // 2) once a day is over, missed required tasks hurt

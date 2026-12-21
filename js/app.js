@@ -44,7 +44,8 @@ function statusPill(health) {
 // ---------- TODAY ----------
 
 function taskRow(t, day) {
-  const meta = `${t.freq === 'daily' ? 'Daily' : `${t.target}× per week`} · +${t.coins} 🪙`;
+  const diff = S.DIFFICULTY[t.difficulty] || S.DIFFICULTY.medium;
+  const meta = `<span class="diff ${t.difficulty}">${diff.label}</span>${t.freq === 'daily' ? 'Daily' : `${t.target}× per week`} · +${t.coins} 🪙`;
   if (t.freq === 'daily') {
     const done = !!S.doneOn(t.id, day);
     return `<li class="task ${t.kind} ${done ? 'done' : ''}">
@@ -111,7 +112,7 @@ function renderIsland() {
       <span class="r-emoji">${c.emoji}</span>
       <div class="r-main">
         <div class="r-head"><b>${esc(c.name)}</b>${statusPill(r.health)}</div>
-        <div class="r-meta">${S.THEMES[c.theme].icon} ${S.THEMES[c.theme].label} · ${S.ARROWS[c.dir]} ${S.DIRECTIONS[c.dir]} · ${r.growth} growth</div>
+        <div class="r-meta">${S.THEMES[c.theme].icon} ${S.THEMES[c.theme].label} · ${S.ARROWS[c.dir]} ${S.DIRECTIONS[c.dir]} · ${Math.round(r.growth)} growth</div>
         <div class="hbar"><i class="${st.cls}" style="width:${r.health}%"></i></div>
       </div>
     </li>`;
@@ -257,32 +258,38 @@ const seg = (name, options, value) => `<div class="seg">${options.map(([v, label
 function openTaskSheet(id) {
   const s = S.getState();
   if (!s.categories.length) return toast('Add a category first (More tab)');
-  const t = s.tasks.find(t => t.id === id) || { kind: 'required', freq: 'daily', target: 3, coins: S.RULES.COINS_REQUIRED, categoryId: s.categories[0].id, title: '' };
+  const t = s.tasks.find(t => t.id === id) || { kind: 'required', freq: 'daily', target: 3, difficulty: 'medium', coins: S.defaultCoins('required', 'medium'), categoryId: s.categories[0].id, title: '' };
   const form = openSheet(`
     <h2>${id ? 'Edit task' : 'New task'}</h2>
     <label>Name<input name="title" required maxlength="60" value="${esc(t.title)}" placeholder="e.g. 50 push-ups"></label>
     <label>Category<select name="categoryId">${s.categories.map(c => `<option value="${c.id}" ${c.id === t.categoryId ? 'selected' : ''}>${c.emoji} ${esc(c.name)}</option>`).join('')}</select></label>
     <div class="field"><span>Type</span>${seg('kind', [['required', 'Required'], ['bonus', 'Bonus']], t.kind)}
       <small class="hint" data-hint></small></div>
+    <div class="field"><span>Difficulty</span>${seg('difficulty', Object.entries(S.DIFFICULTY).map(([k, d]) => [k, d.label]), t.difficulty)}
+      <small class="hint" data-diff-hint></small></div>
     <div class="field"><span>How often</span>${seg('freq', [['daily', 'Every day'], ['weekly', 'X times a week']], t.freq)}</div>
     <label data-weekly>Times per week<input type="number" name="target" min="1" max="14" value="${t.target}"></label>
     <label>Coins<input type="number" name="coins" min="0" max="10000" value="${t.coins}" inputmode="numeric"></label>`, {
     onSave: d => S.saveTask({
-      id, title: d.title.trim(), categoryId: d.categoryId, kind: d.kind, freq: d.freq,
+      id, title: d.title.trim(), categoryId: d.categoryId, kind: d.kind, freq: d.freq, difficulty: d.difficulty,
       target: d.freq === 'weekly' ? Math.max(1, Number(d.target) || 1) : 1,
       coins: Math.max(0, Number(d.coins) || 0),
     }),
     onDelete: id && (() => confirm(`Delete "${t.title}"?`) && (S.deleteTask(id), true)),
   });
-  let coinsTouched = !!id;
+  // coins follow type + difficulty automatically, unless you typed your own number
+  let coinsTouched = !!id && t.coins !== S.defaultCoins(t.kind, t.difficulty);
   form.coins.addEventListener('input', () => { coinsTouched = true; });
   const update = () => {
-    const kind = form.kind.value;
+    const kind = form.kind.value, diff = form.difficulty.value;
     $('[data-weekly]', form).hidden = form.freq.value !== 'weekly';
     $('[data-hint]', form).textContent = kind === 'required'
       ? 'Grows your island. Missing it makes the region wilt.'
       : 'Only coins, no growth, no punishment.';
-    if (!coinsTouched) form.coins.value = kind === 'required' ? S.RULES.COINS_REQUIRED : S.RULES.COINS_BONUS;
+    $('[data-diff-hint]', form).textContent = kind === 'required'
+      ? `Counts ${S.DIFFICULTY[diff].weight}× for growth, and ${S.DIFFICULTY[diff].weight}× when missed.`
+      : 'Harder bonus tasks give more coins.';
+    if (!coinsTouched) form.coins.value = S.defaultCoins(kind, diff);
   };
   form.addEventListener('change', update);
   update();

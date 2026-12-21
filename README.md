@@ -6,6 +6,7 @@ Do your tasks → your pixel island grows → earn coins → decorate your islan
 ## How it works
 
 - **Required tasks** (daily or X times a week) make their category's region of the island grow and give coins.
+- **Difficulty** (Easy / Medium / Hard) counts 1× / 2× / 3× for coins, growth and the penalty when missed. Weekly tasks get partial credit: 2 of 3 gym sessions only costs a third of the penalty.
 - **Bonus tasks** only give a few coins.
 - **Missing required tasks** costs the region health: it turns brown, weeds take over and trees die to stumps. Your island friend gets sad. At 0 health you start losing land. Doing tasks heals it again.
 - **Shop:** spend coins on trees, flowers, animals and more. They are placed on your island automatically.

@@ -226,3 +226,9 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .credits { font-size: 13px; line-height: 1.45; }
 .credits p { margin: 4px 0; }
 .credits a { color: var(--text); }
+
+/* difficulty label on tasks */
+.diff { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; margin-right: -2px; }
+.diff.easy { background: #5ad17a22; color: var(--accent); }
+.diff.medium { background: #6ab7ff22; color: #7dbcff; }
+.diff.hard { background: #ff6b6b22; color: var(--bad); }
