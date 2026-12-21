@@ -59,8 +59,10 @@ export const SPR = {
   // farmyard
   fence:   { sheet: 'fences',  x: 32, y: 48, w: 16, h: 16 },
   coop:    { sheet: 'coop',    x: 0,  y: 0,  w: 48, h: 48 },
-  chicken: { sheet: 'chicken', x: 0,  y: 0,  w: 16, h: 16, frames: 2 },
-  cow:     { sheet: 'cow',     x: 0,  y: 0,  w: 32, h: 32, frames: 3 },
+  chicken:     { sheet: 'chicken', x: 0, y: 0,  w: 16, h: 16, frames: 2 },
+  chickenWalk: { sheet: 'chicken', x: 0, y: 16, w: 16, h: 16, frames: 4 },
+  cow:         { sheet: 'cow',     x: 0, y: 0,  w: 32, h: 32, frames: 3 },
+  cowWalk:     { sheet: 'cow',     x: 0, y: 32, w: 32, h: 32, frames: 2 },
   chest:   { sheet: 'chest',   x: 16, y: 16, w: 16, h: 16 },
   // Ninja Adventure
   cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
@@ -132,12 +134,31 @@ export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) =
   sheets[name] = TINTABLE.has(name) ? [im, tint(im, 1), tint(im, 2)] : [im, im, im];
 }));
 
-// Draws a sprite with its top-left corner at (x, y).
-export function drawSprite(ctx, key, x, y, tier = 0, frame = 0) {
+// Copies a piece of a sheet. `dry` can be in-between (e.g. 0.4): then the
+// drier version is laid on top, partly see-through, for a smooth fade.
+function blit(ctx, name, sx, sy, w, h, dx, dy, dry = 0) {
+  const d = Math.max(0, Math.min(2, dry));
+  const lo = Math.floor(d), f = d - lo;
+  ctx.drawImage(sheets[name][lo], sx, sy, w, h, dx, dy, w, h);
+  if (f > 0.03 && lo < 2) {
+    ctx.globalAlpha = f;
+    ctx.drawImage(sheets[name][lo + 1], sx, sy, w, h, dx, dy, w, h);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// Draws a sprite with its top-left corner at (x, y). `flip` mirrors it (facing left).
+export function drawSprite(ctx, key, x, y, dry = 0, frame = 0, flip = false) {
   const s = SPR[key];
-  const sheet = sheets[s.sheet][tier];
   const f = s.frames ? frame % s.frames : 0;
-  ctx.drawImage(sheet, s.x + f * s.w, s.y, s.w, s.h, Math.round(x), Math.round(y), s.w, s.h);
+  x = Math.round(x);
+  y = Math.round(y);
+  if (!flip) return blit(ctx, s.sheet, s.x + f * s.w, s.y, s.w, s.h, x, y, dry);
+  ctx.save();
+  ctx.translate(x + s.w, y);
+  ctx.scale(-1, 1);
+  blit(ctx, s.sheet, s.x + f * s.w, s.y, s.w, s.h, 0, 0, dry);
+  ctx.restore();
 }
 
 // ---------- ground tiles (16x16) ----------
@@ -146,36 +167,37 @@ export function drawWater(ctx, x, y, frame) {
   ctx.drawImage(sheets.water[0], (frame % 4) * 16, 0, 16, 16, x, y, 16, 16);
 }
 
+const QUARTERS = [[0, 0, -1, -1], [8, 0, 1, -1], [0, 8, -1, 1], [8, 8, 1, 1]];
+
 // Grass with soft edges. Each tile is built from four 8x8 quarters, and each
 // quarter looks at its neighbours to pick: corner, edge, middle or inner corner.
 // land(dx, dy) says whether the neighbouring tile is land.
-export function drawLand(ctx, x, y, land, tier, variant) {
-  const sheet = sheets.grass[tier];
+// dry(dx, dy) says how wilted that quarter is (0 fresh .. 2 dead), so colours fade smoothly.
+export function drawLand(ctx, x, y, land, dry, variant) {
   const allLand = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].every(([dx, dy]) => land(dx, dy));
-  if (allLand && variant >= 0) {               // fully inside: a grass tile with some details
-    ctx.drawImage(sheet, (variant % 6) * 16, (5 + Math.floor(variant / 6)) * 16, 16, 16, x, y, 16, 16);
-    return;
-  }
-  for (const [ox, oy, dx, dy] of [[0, 0, -1, -1], [8, 0, 1, -1], [0, 8, -1, 1], [8, 8, 1, 1]]) {
-    const h = land(dx, 0), v = land(0, dy), d = land(dx, dy);
+  for (const [ox, oy, dx, dy] of QUARTERS) {
     let sx, sy;
-    if (h && v && !d) {                        // inner corner: the little ring around point (96, 32)
-      sx = dx < 0 ? 96 : 88;
-      sy = dy < 0 ? 32 : 24;
+    if (allLand && variant >= 0) {             // fully inside: grass with some details
+      sx = (variant % 6) * 16 + ox;
+      sy = (5 + Math.floor(variant / 6)) * 16 + oy;
     } else {
-      const col = h ? 1 : (dx < 0 ? 0 : 2);
-      const row = v ? 1 : (dy < 0 ? 0 : 2);
-      sx = col * 16 + ox;
-      sy = row * 16 + oy;
+      const h = land(dx, 0), v = land(0, dy), d = land(dx, dy);
+      if (h && v && !d) {                      // inner corner: the little ring around point (96, 32)
+        sx = dx < 0 ? 96 : 88;
+        sy = dy < 0 ? 32 : 24;
+      } else {
+        sx = (h ? 1 : (dx < 0 ? 0 : 2)) * 16 + ox;
+        sy = (v ? 1 : (dy < 0 ? 0 : 2)) * 16 + oy;
+      }
     }
-    ctx.drawImage(sheet, sx, sy, 8, 8, x + ox, y + oy, 8, 8);
+    blit(ctx, 'grass', sx, sy, 8, 8, x + ox, y + oy, dry(dx, dy));
   }
 }
 
 // A tilled field. Edges facing non-field tiles get a darker rim.
-export function drawDirt(ctx, x, y, field, tier) {
-  ctx.drawImage(sheets.dirt[tier], 0, 0, 16, 16, x, y, 16, 16);
-  ctx.fillStyle = tier === 0 ? '#b8865a' : tier === 1 ? '#a8865c' : '#8f7556';
+export function drawDirt(ctx, x, y, field, dry) {
+  for (const [ox, oy, dx, dy] of QUARTERS) blit(ctx, 'dirt', ox, oy, 8, 8, x + ox, y + oy, dry(dx, dy));
+  ctx.fillStyle = 'rgba(120, 80, 50, 0.45)';
   if (!field(0, -1)) ctx.fillRect(x, y, 16, 1);
   if (!field(0, 1)) ctx.fillRect(x, y + 15, 16, 1);
   if (!field(-1, 0)) ctx.fillRect(x, y, 1, 16);

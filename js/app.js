@@ -1,7 +1,7 @@
 // app.js — the screens (Today, Island, Shop, More) and what buttons do.
 
 import * as S from './store.js';
-import { drawIsland, findSpot } from './island.js';
+import { buildScene, updateScene, drawScene, findSpot } from './island.js';
 import { ready as assetsReady, SPR, drawSprite } from './assets.js';
 import { CHARACTERS, characterCanvas } from './characters.js';
 
@@ -16,7 +16,7 @@ const CHECK = '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 12.5l
 
 let tab = ['today', 'island', 'shop', 'more'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 let world = null;      // latest computed island state
-let frame = 0;         // water animation frame
+let scene = null;      // the prepared island picture (see island.js)
 let shownDay = S.todayKey();
 
 // ---------- small UI helpers ----------
@@ -213,13 +213,14 @@ const RENDER = { today: renderToday, island: renderIsland, shop: renderShop, mor
 
 function render() {
   world = S.computeWorld();
+  scene = buildScene(S.getState(), world);
   RENDER[tab]();
   drawIslands();
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
 }
 
-function drawIslands() {
-  document.querySelectorAll('.island-canvas').forEach(c => drawIsland(c, S.getState(), world, frame));
+function drawIslands(time = performance.now()) {
+  document.querySelectorAll('.island-canvas').forEach(c => drawScene(c, scene, time));
 }
 
 function setTab(name) {
@@ -427,13 +428,22 @@ await assetsReady; // wait until the pictures are loaded
 render();
 checkMissed();
 
-// animate the water, and notice when a new day starts
+// notice when a new day starts
 setInterval(() => {
-  if (S.todayKey() !== shownDay) { shownDay = S.todayKey(); render(); checkMissed(); return; }
-  if (document.hidden) return;
-  frame = (frame + 1) % 4;
-  drawIslands();
-}, 700);
+  if (S.todayKey() !== shownDay) { shownDay = S.todayKey(); render(); checkMissed(); }
+}, 30000);
+
+// animation loop: about 12 pictures per second (enough for pixel art, easy on the battery)
+let lastTick = performance.now();
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (now - lastTick < 80 || document.hidden || !scene) return;
+  const dt = Math.min(0.5, (now - lastTick) / 1000);
+  lastTick = now;
+  updateScene(scene, dt);
+  drawIslands(now);
+}
+requestAnimationFrame(tick);
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && S.todayKey() !== shownDay) { shownDay = S.todayKey(); render(); checkMissed(); }

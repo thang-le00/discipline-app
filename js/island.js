@@ -3,7 +3,11 @@
 // The world is a grid of 16x16 pixel tiles. Your character lives in the middle.
 // Every category owns a slice of the island in its direction. The more "growth"
 // a region has, the more land it gets and the bigger its plants/things become.
-// Low health makes it wilt and get overgrown. Bought items are placed on top.
+// Low health makes it wilt (fading smoothly into the healthy parts next to it).
+// Bought items are placed on top, and animals walk around.
+//
+// buildScene() prepares everything once (after a task is ticked, etc.).
+// drawScene() is called ~12 times per second and only draws what moves.
 
 import { SPR, drawSprite, drawWater, drawLand, drawDirt } from './assets.js';
 import { drawCharacter } from './characters.js';
@@ -16,17 +20,23 @@ const STEP = 1.5;        // growth needed for each new tile of land
 const PER = 2;           // growth needed for each bigger stage on a tile
 const FREE = 4;          // land tiles every region gets for free
 const BASE_R = 2.6;      // radius of the starting island
+const BLUR = 2;         // how far wilting fades into neighbours (in rounds of smoothing)
 
 // What each region theme shows at stage 1..4 (a list = pick one at random).
 const STAGES = {
   forest:   ['sprout', 'bush', 'treeSmall', 'treeBig'],
   garden:   ['leaves', ['flowerPinkSmall', 'flowerYellowSmall'], ['flowerPink', 'flowerYellow', 'flowerBlue'], ['sunflower', 'berryBush']],
   mountain: ['pebble', 'rock', 'rockGrey', ['boulder', 'rockGrey', 'rock']],
-  village:  ['log', 'fence', 'chicken', 'chicken'],
+  village:  ['log', 'fence', ['fence', 'log', 'chicken'], ['fence', 'chicken', 'mushRed']],
   farm:     ['crop1', ['crop2', 'cropB2'], ['crop3', 'cropB3'], ['crop4', 'cropB4']],
   lake:     ['leaves', null, 'lily', 'lilyBig'],
 };
 const DENSITY = { forest: 0.75, garden: 0.7, mountain: 0.45, village: 0.45, farm: 1, lake: 0.55 };
+
+// Animals can't walk through these.
+const BLOCKING = new Set(['treeSmall', 'treeBig', 'treeApple', 'cherry', 'autumn', 'snowTree', 'roundTree',
+  'boulder', 'rocksBig', 'rockGrey', 'rock', 'stump', 'log', 'fence', 'coop', 'chest', 'bush', 'berryBush', 'sunflower']);
+const ANIMALS = { chicken: { walk: 'chickenWalk', speed: 9, range: 2 }, cow: { walk: 'cowWalk', speed: 5, range: 2 } };
 
 // A fixed "random" number 0..1 for a tile, so things don't jump around.
 export function hash(x, y, salt = 0) {
@@ -35,6 +45,9 @@ export function hash(x, y, salt = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 const pick = (v, r) => Array.isArray(v) ? v[Math.floor(r * v.length)] : v;
+
+// Health → dryness without jumps: 80+ fresh (0), 50 dry (1), 20 or less dead (2).
+const dryness = h => Math.max(0, Math.min(2, (80 - h) / 30));
 
 function layout(categories, world) {
   const grid = [];
@@ -45,7 +58,7 @@ function layout(categories, world) {
     for (let x = 0; x < N; x++) {
       const dx = x - C, dy = y - C;
       const dist = Math.hypot(dx, dy);
-      const tile = { x, y, dist, rough: dist + (hash(x, y, 1) - 0.5) * 0.9, land: false, region: null, stage: 0, tier: 0 };
+      const tile = { x, y, dist, rough: dist + (hash(x, y, 1) - 0.5) * 0.9, land: false, region: null, stage: 0, tier: 0, dry: 0 };
       grid[y].push(tile);
       if (dist < 1.6) { tile.home = true; tile.land = true; continue; }
       if (tile.rough < BASE_R) tile.land = true;
@@ -72,6 +85,7 @@ function layout(categories, world) {
         if (k < unlocked) t.land = true;
         t.stage = Math.max(0, Math.min(4, Math.floor((r.growth - k * STEP) / PER)));
         t.tier = tier;
+        t.dry = dryness(r.health);
         // a grown lake becomes water inside the island (newest tiles stay as shore)
         if (c.theme === 'lake' && t.stage >= 2 && t.land && t.dist > 2.2 && k < unlocked - 6) t.pondCandidate = true;
         if (c.theme === 'farm' && t.stage >= 1 && t.land) t.field = true;
@@ -83,6 +97,23 @@ function layout(categories, world) {
     if (t.pondCandidate && [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => grid[t.y + dy]?.[t.x + dx]?.land))) ponds.push(t);
   }
   for (const t of ponds) { t.land = false; t.pond = true; }
+
+  // smooth the dryness so wilting fades into neighbouring regions:
+  // first spread it 1 tile outwards (so the core stays fully wilted), then soften the edge
+  const around = (f, x, y, fn) => {
+    const vals = [];
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const v = f[y + oy]?.[x + ox];
+      if (v !== undefined) vals.push(v);
+    }
+    return fn(vals);
+  };
+  let field = grid.map(row => row.map(t => t.dry));
+  field = field.map((row, y) => row.map((_, x) => around(field, x, y, v => Math.max(...v))));
+  for (let pass = 0; pass < BLUR; pass++) {
+    field = field.map((row, y) => row.map((_, x) => around(field, x, y, v => v.reduce((a, b) => a + b, 0) / v.length)));
+  }
+  for (const row of grid) for (const t of row) t.dryS = field[t.y][t.x];
 
   // visible area: everything around the land, plus a water margin, made square
   let minX = C, maxX = C, minY = C, maxY = C;
@@ -103,7 +134,7 @@ function regionSprite(t) {
   if (!theme || !t.stage || hash(t.x, t.y, 3) >= DENSITY[theme]) return null;
   let name = pick(STAGES[theme][t.stage - 1], hash(t.x, t.y, 7));
   if (t.tier === 2 && theme === 'forest' && t.stage >= 3 && hash(t.x, t.y, 8) < 0.5) name = 'stump'; // neglect kills trees
-  if (theme === 'village' && t.stage === 4 && hash(t.x, t.y, 9) < 0.3) name = 'coop';
+  if (theme === 'village' && t.stage === 4 && hash(t.x, t.y, 9) < 0.12) name = 'coop';
   if (theme === 'mountain' && t.stage === 4 && hash(t.x, t.y, 9) < 0.15) name = 'rocksBig';
   return name;
 }
@@ -140,24 +171,44 @@ export function findSpot(state, world, type, seed) {
   return best;
 }
 
-// Draws the island onto a canvas. `frame` animates water, animals and the character.
-export function drawIsland(canvas, state, world, frame = 0) {
+// ---------- scene: prepared once, drawn many times ----------
+
+const animalMemory = new Map(); // keeps animals where they are when the scene is rebuilt
+
+export function buildScene(state, world) {
   const { grid, box } = layout(state.categories, world);
   const worst = Math.min(100, ...Object.values(world.regions).map(r => r.health));
-  const mood = healthStatus(worst).tier;
-
-  const px = box.size * T;
-  if (canvas.width !== px) { canvas.width = px; canvas.height = px; }
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  ctx.save();
-  ctx.translate(-box.x * T, -box.y * T);
-
   const at = (x, y) => grid[y]?.[x];
-  const isLand = (x, y) => !!at(x, y)?.land;
-  const isField = (x, y) => !!at(x, y)?.field;
-  const ys = [], xs = [];
-  for (let i = 0; i < box.size; i++) { ys.push(box.y + i); xs.push(box.x + i); }
+  const W = box.size * T;
+
+  // quarter-tile dryness: mix this tile with its neighbours for a soft gradient
+  const dryAt = (x, y) => (dx, dy) => {
+    const v = (xx, yy) => at(xx, yy)?.dryS ?? at(x, y).dryS;
+    return 0.5625 * v(x, y) + 0.1875 * v(x + dx, y) + 0.1875 * v(x, y + dy) + 0.0625 * v(x + dx, y + dy);
+  };
+
+  // the ground never moves, so draw it once onto its own canvas
+  const ground = document.createElement('canvas');
+  ground.width = ground.height = W;
+  const g = ground.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.translate(-box.x * T, -box.y * T);
+  for (let y = box.y; y < box.y + box.size; y++) for (let x = box.x; x < box.x + box.size; x++) {
+    const t = at(x, y);
+    if (!t.land) continue;
+    const variant = hash(x, y, 11) < 0.3 ? Math.floor(hash(x, y, 12) * 9) : -1; // some grass with details
+    drawLand(g, x * T, y * T, (dx, dy) => !!at(x + dx, y + dy)?.land, dryAt(x, y), variant > 5 ? variant + 3 : variant);
+    if (t.field) drawDirt(g, x * T, y * T, (dx, dy) => !!at(x + dx, y + dy)?.field, dryAt(x, y));
+  }
+
+  // the 4 frames of the water animation, also prepared once
+  const water = [0, 1, 2, 3].map(f => {
+    const c = document.createElement('canvas');
+    c.width = c.height = W;
+    const wc = c.getContext('2d');
+    for (let y = 0; y < box.size; y++) for (let x = 0; x < box.size; x++) drawWater(wc, x * T, y * T, f);
+    return c;
+  });
 
   // which tiles have bought items on them
   const itemsAt = new Map();
@@ -168,49 +219,120 @@ export function drawIsland(canvas, state, world, frame = 0) {
     for (const ox of footprint(d)) if (ox) itemsAt.set(`${it.x + ox},${it.y}`, 'covered');
   }
 
-  // 1) water everywhere, then land on top
-  for (const y of ys) for (const x of xs) drawWater(ctx, x * T, y * T, frame);
-  for (const y of ys) for (const x of xs) {
-    const t = at(x, y);
-    if (!t.land) continue;
-    const tier = t.home ? 0 : t.tier;
-    const variant = hash(x, y, 11) < 0.3 ? Math.floor(hash(x, y, 12) * 9) : -1; // some grass with details
-    drawLand(ctx, x * T, y * T, (dx, dy) => isLand(x + dx, y + dy), tier, variant > 5 ? variant + 3 : variant);
-    if (t.field) drawDirt(ctx, x * T, y * T, (dx, dy) => isField(x + dx, y + dy), tier);
-  }
+  const objects = [];   // things that stand still
+  const animals = [];   // things that walk
+  const blocked = new Set([`${C},${C}`]);
+  const coops = [];
 
-  // 2) things standing on the ground, top row first so lower ones overlap
-  for (const y of ys) for (const x of xs) {
+  const addThing = (name, x, y, dry, key) => {
+    if (ANIMALS[name]) {
+      const mem = animalMemory.get(key);
+      const home = { x: x * T + 8, y: y * T + 15 };
+      animals.push(mem ? Object.assign(mem, { home, dry }) : { key, name, home, px: home.x, py: home.y, target: null, wait: Math.random() * 3, flip: hash(x, y, 13) < 0.5, dry });
+      return;
+    }
+    if (name === 'coop') {
+      if (coops.some(c => Math.hypot(c.x - x, c.y - y) < 3)) name = 'chicken';
+      else coops.push({ x, y });
+      if (name === 'chicken') return addThing(name, x, y, dry, key);
+    }
+    const s = SPR[name];
+    const jitter = s.w <= 16 ? Math.floor(hash(x, y, 5) * 5) - 2 : 0;
+    objects.push({ name, dry, px: x * T + (T - s.w) / 2 + jitter, py: y * T + T - s.h - (s.h > 16 ? 1 : 0), sort: y * T + 15, frameOffset: x });
+    if (BLOCKING.has(name)) {
+      blocked.add(`${x},${y}`);
+      if (s.w > T) { blocked.add(`${x - 1},${y}`); blocked.add(`${x + 1},${y}`); }
+    }
+  };
+
+  for (let y = box.y; y < box.y + box.size; y++) for (let x = box.x; x < box.x + box.size; x++) {
     const t = at(x, y);
-    const key = `${x},${y}`;
-    const item = itemsAt.get(key);
-    if (item && item !== 'covered') {
-      const d = itemDef(item.type);
-      if (d && (t.land || d.place === 'water')) placeSprite(ctx, d.sprite, x, y, t.home ? 0 : t.tier, frame + x);
-      continue;
-    }
+    const item = itemsAt.get(`${x},${y}`);
     if (item === 'covered') continue;
-    if (x === C && y === C) {
-      drawCharacter(ctx, state.mascot, C * T + 8, C * T + 14, mood, frame);
+    if (item) {
+      const d = itemDef(item.type);
+      if (d && (t.land || d.place === 'water')) addThing(d.sprite, x, y, t.home ? 0 : t.dryS, item.id);
       continue;
     }
+    if (t.home && !(x === C && y === C)) continue;
+    if (x === C && y === C) continue; // character, drawn separately
     if (t.pond) {
       const name = regionSprite(t);
-      if (name) placeSprite(ctx, name, x, y, t.tier, frame);
+      if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
       continue;
     }
-    if (!t.land || t.home) continue;
+    if (!t.land) continue;
     let name = regionSprite(t);
     // neglected land gets weeds
     if (!name && t.tier > 0 && !t.field && hash(x, y, 4) < (t.tier === 1 ? 0.3 : 0.55)) name = hash(x, y, 5) < 0.5 ? 'tuft' : 'tuft2';
-    if (name) placeSprite(ctx, name, x, y, t.tier, frame + x);
+    if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
   }
-  ctx.restore();
+
+  const walkable = (x, y) => {
+    const t = at(x, y);
+    return t && t.land && !blocked.has(`${x},${y}`);
+  };
+
+  return { box, ground, water, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier };
 }
 
-// Draws a sprite standing on tile (x, y): centred, feet at the bottom of the tile.
-function placeSprite(ctx, key, x, y, tier, frame) {
-  const s = SPR[key];
-  const jitter = s.w <= 16 ? Math.floor(hash(x, y, 5) * 5) - 2 : 0;
-  drawSprite(ctx, key, x * T + (T - s.w) / 2 + jitter, y * T + T - s.h - (s.h > 16 ? 1 : 0), tier, Math.floor(frame / 2));
+// Moves the animals a little. dt = seconds since last time.
+export function updateScene(scene, dt) {
+  for (const a of scene.animals) {
+    animalMemory.set(a.key, a);
+    const spec = ANIMALS[a.name];
+    if (a.wait > 0) { a.wait -= dt; continue; }
+    if (!a.target) {
+      // pick a free tile near home to walk to
+      const hx = Math.floor(a.home.x / T), hy = Math.floor(a.home.y / T);
+      const options = [];
+      for (let oy = -spec.range; oy <= spec.range; oy++) for (let ox = -spec.range; ox <= spec.range; ox++) {
+        if (scene.walkable(hx + ox, hy + oy)) options.push({ x: (hx + ox) * T + 4 + Math.random() * 8, y: (hy + oy) * T + 12 + Math.random() * 3 });
+      }
+      if (!options.length) { a.wait = 3; continue; }
+      a.target = options[Math.floor(Math.random() * options.length)];
+    }
+    const dx = a.target.x - a.px, dy = a.target.y - a.py;
+    const dist = Math.hypot(dx, dy);
+    const step = spec.speed * dt;
+    if (Math.abs(dx) > 0.5) a.flip = dx < 0;
+    if (dist <= step) {
+      a.px = a.target.x; a.py = a.target.y;
+      a.target = null;
+      a.wait = 1.5 + Math.random() * 4;
+    } else {
+      a.px += dx / dist * step;
+      a.py += dy / dist * step;
+    }
+  }
+}
+
+// Draws one picture of the island. `time` is in milliseconds.
+export function drawScene(canvas, scene, time) {
+  const { box } = scene;
+  const W = box.size * T;
+  if (canvas.width !== W) { canvas.width = W; canvas.height = W; }
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  // water (animated), then the prepared ground
+  ctx.drawImage(scene.water[Math.floor(time / 500) % 4], 0, 0);
+  ctx.drawImage(scene.ground, 0, 0);
+
+  // everything standing up, sorted by how far down it is (lower = in front)
+  ctx.save();
+  ctx.translate(-box.x * T, -box.y * T);
+  const things = [
+    ...scene.objects.map(o => ({ sort: o.sort, draw: () => drawSprite(ctx, o.name, o.px, o.py, o.dry, Math.floor(time / 450) + o.frameOffset) })),
+    ...scene.animals.map(a => ({ sort: a.py, draw: () => {
+      const moving = !!a.target && a.wait <= 0;
+      const key = moving ? ANIMALS[a.name].walk : a.name;
+      const s = SPR[key];
+      drawSprite(ctx, key, a.px - s.w / 2, a.py - s.h + 1, 0, Math.floor(time / (moving ? 160 : 450)), a.flip);
+    } })),
+    { sort: C * T + 14, draw: () => drawCharacter(ctx, scene.mascot, C * T + 8, C * T + 14, scene.mood, Math.floor(time / 500)) },
+  ];
+  things.sort((a, b) => a.sort - b.sort);
+  for (const t of things) t.draw();
+  ctx.restore();
 }
