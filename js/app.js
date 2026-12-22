@@ -70,19 +70,27 @@ function taskRow(t, day, emoji) {
   </li>`;
 }
 
-// One small line under the streak: who is asleep, or how far the next surprise is.
+// Small lines under the streak: sleeping or missing animals, sleeping rewards, or the next surprise.
 function streakHint(streak) {
+  const lines = [];
+  const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+  const daysLeft = Math.max(1, 3 - streak.current);
+  if (scene.asleep) {
+    const done = Math.min(streak.animals.tasksToday, S.ANIMAL_RULES.WAKE_TASKS);
+    lines.push(`💤 ${plural(scene.asleep, 'animal')} ${scene.asleep > 1 ? 'are' : 'is'} asleep. Every task you finish wakes some up (${done}/${S.ANIMAL_RULES.WAKE_TASKS}).`);
+  }
+  if (scene.gone) {
+    lines.push(`🐾 ${plural(scene.gone, 'animal')} wandered off. ${plural(daysLeft, 'good day')} in a row bring${scene.gone > 1 ? '' : 's'} ${scene.gone > 1 ? 'them' : 'it'} back.`);
+  }
   const sleepy = streak.rewards.filter(r => r.sleepy);
   if (sleepy.length) {
     const names = sleepy.map(r => `${r.emoji} ${r.name}`).join(' & ');
-    const left = Math.max(1, 3 - streak.current);
-    return `<p class="streak-hint">💤 ${esc(names)} ${sleepy.length > 1 ? 'are' : 'is'} asleep. ${left} more good day${left > 1 ? 's' : ''} in a row wake${left > 1 ? '' : 's'} ${sleepy.length > 1 ? 'them' : 'it'} up.</p>`;
-  }
-  if (streak.next) {
+    lines.push(`💤 ${esc(names)} ${sleepy.length > 1 ? 'are' : 'is'} asleep. ${daysLeft} more good day${daysLeft > 1 ? 's' : ''} in a row wake${daysLeft > 1 ? '' : 's'} ${sleepy.length > 1 ? 'them' : 'it'} up.`);
+  } else if (streak.next && !lines.length) {
     const left = streak.next.days - streak.current;
-    return `<p class="streak-hint">🎁 Next surprise in ${left} good day${left > 1 ? 's' : ''}</p>`;
+    lines.push(`🎁 Next surprise in ${plural(left, 'good day')}`);
   }
-  return '';
+  return lines.length ? `<div class="streak-hint">${lines.map(l => `<p>${l}</p>`).join('')}</div>` : '';
 }
 
 function renderToday() {

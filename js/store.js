@@ -225,8 +225,15 @@ export const STREAK_REWARDS = [
 // When a streak breaks, the newest awake reward falls asleep (only if none is asleep yet).
 // Every 7 bad days without a good day, the next older one falls asleep too.
 // 3 good days in a row wake everything up again.
+//
+// Animals (chickens, cows): if the last finished day was not good, they all start today asleep.
+// Every task done today wakes some up; after 5 tasks (or a good day) all are awake.
+// After 2 bad days in a row half of them wander off, after 7 bad days two thirds.
+// They come back after 3 good days in a row.
+export const ANIMAL_RULES = { WAKE_TASKS: 5, HALF_GONE: 2, MOST_GONE: 7 };
+
 export function streakInfo(s = state, today = todayKey()) {
-  let best = 0, run = 0, bad = 0;
+  let best = 0, run = 0, bad = 0, slump = 0; // slump = longest bad stretch since animals last came back
   const unlocked = []; // in order of unlocking: { id, day }
   const sleepy = new Set();
   const newestAwake = () => [...unlocked].reverse().find(u => !sleepy.has(u.id));
@@ -234,12 +241,13 @@ export function streakInfo(s = state, today = todayKey()) {
   const goodDay = day => {
     run++; bad = 0;
     best = Math.max(best, run);
-    if (run >= 3) sleepy.clear();
+    if (run >= 3) { sleepy.clear(); slump = 0; }
     for (const r of STREAK_REWARDS) if (run >= r.days && !unlocked.some(u => u.id === r.id)) unlocked.push({ id: r.id, day });
   };
   const badDay = () => {
     if (run > 0 && !sleepy.size && newestAwake()) sleepy.add(newestAwake().id);
     run = 0; bad++;
+    slump = Math.max(slump, bad);
     if (bad % 7 === 0 && newestAwake()) sleepy.add(newestAwake().id);
   };
 
@@ -248,13 +256,21 @@ export function streakInfo(s = state, today = todayKey()) {
     if (sc === null) continue;
     if (sc >= GOOD_DAY) goodDay(d); else badDay();
   }
+  const brokenBefore = bad > 0; // the last finished day was not a good day
   const todayScore = dayScore(today, s);
   const todayGood = todayScore !== null && todayScore >= GOOD_DAY;
   if (todayGood) goodDay(today);
 
   const rewards = unlocked.map(u => ({ ...STREAK_REWARDS.find(r => r.id === u.id), day: u.day, sleepy: sleepy.has(u.id) }));
   const next = STREAK_REWARDS.find(r => !unlocked.some(u => u.id === r.id)) || null;
-  return { current: run, best, todayScore, todayGood, rewards, next };
+
+  const tasksToday = Object.values(s.log[today] || {}).reduce((a, n) => a + n, 0);
+  const animals = {
+    awake: !brokenBefore || todayGood ? 1 : Math.min(1, tasksToday / ANIMAL_RULES.WAKE_TASKS), // share awake
+    gone: slump >= ANIMAL_RULES.MOST_GONE ? 2 / 3 : slump >= ANIMAL_RULES.HALF_GONE ? 1 / 2 : 0,  // share wandered off
+    tasksToday,
+  };
+  return { current: run, best, todayScore, todayGood, rewards, next, animals };
 }
 
 // Rewards whose "new!" popup was already shown.

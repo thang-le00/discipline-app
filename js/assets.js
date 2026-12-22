@@ -65,12 +65,16 @@ export const SPR = {
   chickenWalk: { sheet: 'chicken', x: 0, y: 16, w: 16, h: 16, frames: 4 },
   cow:         { sheet: 'cow',     x: 0, y: 0,  w: 32, h: 32, frames: 3 },
   cowWalk:     { sheet: 'cow',     x: 0, y: 32, w: 32, h: 32, frames: 2 },
+  // sleeping animals use the "blink" picture (eyes closed)
+  chickenSleep: { sheet: 'chicken', x: 16, y: 0, w: 16, h: 16 },
+  cowSleep:     { sheet: 'cow',     x: 32, y: 0, w: 32, h: 32 },
   chest:   { sheet: 'chest',   x: 16, y: 16, w: 16, h: 16 },
   // streak rewards
   frog:     { sheet: 'frog',   x: 0,  y: 0, w: 16, h: 16 },
   frogJump: { sheet: 'frog',   x: 16, y: 0, w: 16, h: 16 },
   frogSleep: { sheet: 'frogSleep', x: 0, y: 0, w: 16, h: 16 },
   parrot:   { sheet: 'parrot', x: 0,  y: 0, w: 16, h: 16, frames: 2 },
+  parrotSleep: { sheet: 'parrotSleep', x: 0, y: 0, w: 16, h: 16 },
   nest:     { sheet: 'nest',   x: 0,  y: 0, w: 16, h: 7 },
   // Ninja Adventure
   cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
@@ -166,19 +170,28 @@ export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) =
 })).then(() => {
   const nest = pixelSheet(NEST, { o: '#3b2418', b: '#7a4a2a', l: '#b07a45' });
   sheets.nest = [nest, nest, nest];
-  const sleepy = sleepingFrog(sheets.frog[0]);
-  sheets.frogSleep = [sleepy, sleepy, sleepy];
+  const frog = closeEyes(sheets.frog[0], ctx => {
+    ctx.fillStyle = '#141b1b';      // its 1-pixel eyes become 2x1 lines
+    ctx.fillRect(5, 5, 2, 1);
+    ctx.fillRect(8, 5, 2, 1);
+  });
+  sheets.frogSleep = [frog, frog, frog];
+  const bird = closeEyes(sheets.parrot[0], ctx => {
+    ctx.fillStyle = '#79b8ce';      // the upper eye pixel moves one down: a flat closed eye
+    ctx.fillRect(8, 6, 1, 1);
+    ctx.fillStyle = '#141b1b';
+    ctx.fillRect(8, 7, 1, 1);
+  });
+  sheets.parrotSleep = [bird, bird, bird];
 });
 
-// A sleeping frog: the sitting frog with its eyes (1-pixel dots) closed to 2x1 black lines.
-function sleepingFrog(image) {
+// A sleeping copy of the first 16x16 picture of a sheet, with the eyes painted closed.
+function closeEyes(image, paint) {
   const c = document.createElement('canvas');
   c.width = c.height = 16;
   const ctx = c.getContext('2d');
   ctx.drawImage(image, 0, 0, 16, 16, 0, 0, 16, 16);
-  ctx.fillStyle = '#141b1b';
-  ctx.fillRect(5, 5, 2, 1);
-  ctx.fillRect(8, 5, 2, 1);
+  paint(ctx);
   return c;
 }
 

@@ -36,7 +36,17 @@ const DENSITY = { forest: 0.75, garden: 0.7, mountain: 0.45, village: 0.45, farm
 // Animals can't walk through these.
 const BLOCKING = new Set(['treeSmall', 'treeBig', 'treeApple', 'cherry', 'autumn', 'snowTree', 'roundTree',
   'boulder', 'rocksBig', 'rockGrey', 'rock', 'stump', 'log', 'fence', 'coop', 'chest', 'bush', 'berryBush', 'sunflower']);
-const ANIMALS = { chicken: { walk: 'chickenWalk', speed: 9, range: 2 }, cow: { walk: 'cowWalk', speed: 5, range: 2 } };
+const ANIMALS = {
+  chicken: { walk: 'chickenWalk', sleep: 'chickenSleep', speed: 9, range: 2, zzz: [3, -14] },
+  cow:     { walk: 'cowWalk',     sleep: 'cowSleep',     speed: 5, range: 2, zzz: [8, -20] },
+};
+
+// A fixed "random" number 0..1 for a text (like an animal's name), so choices stay the same.
+function textHash(text, salt) {
+  let h = 2166136261 ^ salt;
+  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
 
 // Streak rewards live right next to your character (these tiles are kept free for them).
 export const REWARD_SPOTS = { nest: { x: C - 1, y: C - 1, w: 1 }, pond: { x: C + 1, y: C + 1, w: 2 } };
@@ -297,8 +307,8 @@ export function buildScene(state, world) {
       const px = x * T, py = y * T;
       drawSprite(ctx, 'stump', px, py);
       // the bird sits in the nest; awake it looks around now and then
-      const look = !nest.sleepy && Math.floor(time / 900) % 5 === 0 ? 1 : 0;
-      drawSprite(ctx, 'parrot', px, py - 11, 0, look, Math.floor(time / 4500) % 2 === 1);
+      if (nest.sleepy) drawSprite(ctx, 'parrotSleep', px, py - 11);
+      else drawSprite(ctx, 'parrot', px, py - 11, 0, Math.floor(time / 900) % 5 === 0 ? 1 : 0, Math.floor(time / 4500) % 2 === 1);
       drawSprite(ctx, 'nest', px, py - 1);
       if (nest.sleepy) drawZzz(ctx, px + 12, py - 12, time);
     } });
@@ -335,7 +345,22 @@ export function buildScene(state, world) {
     return t && t.land && !blocked.has(`${x},${y}`);
   };
 
-  return { box, ground, water, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier };
+  // after a broken streak some animals wander off and the rest fall asleep (see store.js);
+  // always the same ones, so nothing flickers
+  const rule = world.streak?.animals || { awake: 1, gone: 0 };
+  const byLuck = (salt) => [...animals].sort((a, b) => textHash(a.key, salt) - textHash(b.key, salt));
+  const gone = new Set(byLuck(1).slice(0, Math.round(animals.length * rule.gone)).map(a => a.key));
+  const staying = animals.filter(a => !gone.has(a.key));
+  const awake = new Set(byLuck(2).filter(a => !gone.has(a.key)).slice(0, Math.ceil(staying.length * rule.awake - 1e-9)).map(a => a.key));
+  for (const a of staying) {
+    a.sleep = !awake.has(a.key);
+    if (a.sleep) a.target = null;
+  }
+  animals.length = 0;
+  animals.push(...staying);
+
+  return { box, ground, water, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier,
+    asleep: staying.filter(a => a.sleep).length, gone: gone.size };
 }
 
 // Moves the animals a little. dt = seconds since last time.
@@ -343,6 +368,7 @@ export function updateScene(scene, dt) {
   for (const a of scene.animals) {
     animalMemory.set(a.key, a);
     const spec = ANIMALS[a.name];
+    if (a.sleep) continue; // sleeping animals don't move
     if (a.wait > 0) { a.wait -= dt; continue; }
     if (!a.target) {
       // pick a free tile near home to walk to
@@ -421,6 +447,12 @@ export function drawScene(canvas, scene, time) {
   const things = [
     ...scene.objects.map(o => ({ sort: o.sort, draw: o.draw ? () => o.draw(ctx, time) : () => drawSprite(ctx, o.name, o.px, o.py, o.dry, Math.floor(time / 450) + o.frameOffset) })),
     ...scene.animals.map(a => ({ sort: a.py, draw: () => {
+      if (a.sleep) {
+        const spec = ANIMALS[a.name], s = SPR[spec.sleep];
+        drawSprite(ctx, spec.sleep, a.px - s.w / 2, a.py - s.h + 1, 0, 0, a.flip);
+        drawZzz(ctx, a.px + (a.flip ? -spec.zzz[0] - 4 : spec.zzz[0]), a.py + spec.zzz[1], time + a.px * 37);
+        return;
+      }
       const moving = !!a.target && a.wait <= 0;
       const key = moving ? ANIMALS[a.name].walk : a.name;
       const s = SPR[key];

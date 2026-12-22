@@ -111,7 +111,8 @@ h2 small { color: var(--muted); font-size: 13px; font-weight: 500; }
 .bar.goal.good i { background: var(--accent); }
 .bar.goal em { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); opacity: .5; border-radius: 2px; }
 .progress-text.sub { margin: 8px 0 0; font-size: 13px; }
-.streak-hint { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.streak-hint { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
+.streak-hint p { margin: 0; }
 
 .reward-pop { text-align: center; justify-items: center; }
 .reward-pop .eyebrow { margin: 0; }
