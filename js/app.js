@@ -1,7 +1,7 @@
 // app.js — the screens (Today, Island, Shop, More) and what buttons do.
 
 import * as S from './store.js';
-import { buildScene, updateScene, drawScene, findSpot } from './island.js';
+import { buildScene, updateScene, drawScene, findSpot, drawRewardPreview, REWARD_SPOTS } from './island.js';
 import { ready as assetsReady, SPR, drawSprite } from './assets.js';
 import { CHARACTERS, characterCanvas } from './characters.js';
 
@@ -70,6 +70,21 @@ function taskRow(t, day, emoji) {
   </li>`;
 }
 
+// One small line under the streak: who is asleep, or how far the next surprise is.
+function streakHint(streak) {
+  const sleepy = streak.rewards.filter(r => r.sleepy);
+  if (sleepy.length) {
+    const names = sleepy.map(r => `${r.emoji} ${r.name}`).join(' & ');
+    const left = Math.max(1, 3 - streak.current);
+    return `<p class="streak-hint">💤 ${esc(names)} ${sleepy.length > 1 ? 'are' : 'is'} asleep. ${left} more good day${left > 1 ? 's' : ''} in a row wake${left > 1 ? '' : 's'} ${sleepy.length > 1 ? 'them' : 'it'} up.</p>`;
+  }
+  if (streak.next) {
+    const left = streak.next.days - streak.current;
+    return `<p class="streak-hint">🎁 Next surprise in ${left} good day${left > 1 ? 's' : ''}</p>`;
+  }
+  return '';
+}
+
 function renderToday() {
   const s = S.getState(), day = S.todayKey(), date = S.parseDay(day);
   const tasks = S.activeTasks();
@@ -107,6 +122,7 @@ function renderToday() {
       <div class="streak-row"><span class="streak ${streak.todayGood ? 'lit' : ''}"><span class="flame">🔥</span><b>${streak.current}</b> day streak</span><span class="best">Best ${streak.best}</span></div>
       <div class="bar goal ${streak.todayGood ? 'good' : ''}"><i style="width:${pct}%"></i><em style="left:${S.GOOD_DAY * 100}%"></em></div>
       <div class="progress-text sub"><span><b>${done}/${units.length}</b> required today</span><span>${done === units.length && units.length ? 'All done 🎉' : scoreText}</span></div>
+      ${streakHint(streak)}
     </div>
     <h2>Required <small>grow your island</small></h2>
     ${groups || '<p class="empty">No required tasks yet.</p>'}
@@ -215,7 +231,7 @@ function renderMore() {
     <h2>Credits</h2>
     <div class="card muted credits">
       <p>Island art: <a href="https://cupnooble.itch.io/sprout-lands-asset-pack" target="_blank" rel="noopener">Sprout Lands</a> by Cup Nooble (non-commercial use).</p>
-      <p>Extra trees &amp; rocks: <a href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noopener">Ninja Adventure</a> by Pixel-boy &amp; AAA (CC0).</p>
+      <p>Extra trees, rocks, frog &amp; parrot: <a href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noopener">Ninja Adventure</a> by Pixel-boy &amp; AAA (CC0).</p>
     </div>
     <p class="footer muted">Discipline · made with 💪</p>`;
   $('#import-file').addEventListener('change', onImportFile);
@@ -228,10 +244,55 @@ const RENDER = { today: renderToday, island: renderIsland, shop: renderShop, mor
 
 function render() {
   world = S.computeWorld();
+  world.streak = S.streakInfo();
+  makeRoomForRewards();
   scene = buildScene(S.getState(), world);
   RENDER[tab]();
   drawIslands();
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  showNewReward();
+}
+
+// Shop items bought before a reward existed may stand on its tile: move them somewhere else.
+function makeRoomForRewards() {
+  const s = S.getState();
+  for (const r of world.streak.rewards) {
+    const spot = REWARD_SPOTS[r.id];
+    if (!spot) continue;
+    for (const it of s.items) {
+      const wide = SPR[S.CATALOG.find(c => c.type === it.type)?.sprite]?.w > 16;
+      if (it.y === spot.y && it.x + (wide ? 1 : 0) >= spot.x && it.x - (wide ? 1 : 0) < spot.x + spot.w) S.moveItem(it.id, findSpot(s, world, it.type, it.x * 7 + it.y));
+    }
+  }
+}
+
+// ---------- "new reward!" popup ----------
+
+let previewTimer = null;
+function showNewReward() {
+  const s = S.getState();
+  const r = world.streak.rewards.find(r => !s.seenRewards.includes(r.id));
+  if (!r || sheet.open) return;
+  const next = world.streak.next;
+  sheet.innerHTML = `<div class="sheet-form reward-pop">
+    <p class="eyebrow">New on your island</p>
+    <canvas class="reward-art"></canvas>
+    <h2>${r.emoji} ${esc(r.name)}</h2>
+    <p>${esc(r.text)}</p>
+    ${next ? `<p class="hint">Something new is waiting at ${next.days} good days in a row…</p>` : ''}
+    <div class="row">
+      <button type="button" class="btn" data-close>Nice!</button>
+      <button type="button" class="btn primary" data-see>Go see it</button>
+    </div>
+  </div>`;
+  const art = $('.reward-art', sheet);
+  const draw = () => { drawRewardPreview(art, r.id, performance.now()); previewTimer = requestAnimationFrame(draw); };
+  draw();
+  const done = () => { cancelAnimationFrame(previewTimer); S.markRewardSeen(r.id); sheet.close(); };
+  $('[data-close]', sheet).onclick = () => { done(); showNewReward(); };
+  $('[data-see]', sheet).onclick = () => { done(); setTab('island'); };
+  sheet.addEventListener('close', () => cancelAnimationFrame(previewTimer), { once: true });
+  sheet.showModal();
 }
 
 function drawIslands(time = performance.now()) {

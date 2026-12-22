@@ -9,6 +9,7 @@ Do your tasks → your pixel island grows → earn coins → decorate your islan
 - **Difficulty** (Easy / Medium / Hard) counts 1× / 2× / 3× for coins, growth and the penalty when missed. Weekly tasks get partial credit: 2 of 3 gym sessions only costs a third of the penalty.
 - **Either/or groups** join required tasks that count together: their percentages add up, and 100% is enough (e.g. Gym 2/3 + Volleyball 2/3 = 133% ✓).
 - **Streak 🔥:** your day score is the share of today's daily required tasks you did, weighted by difficulty. 70% or more is a *good day*; good days in a row build your streak. Days without daily tasks don't break it.
+- **Streak rewards:** 3 good days in a row → bird nest, 7 → frog pond (more to come at 14, 30 and 100). Rewards are never taken away: when a streak breaks, the newest one falls asleep, and 3 good days in a row wake it up again.
 - **Bonus tasks** only give a few coins.
 - **Missing required tasks** costs the region health: it turns brown, weeds take over and trees die to stumps. Your island friend gets sad. At 0 health you start losing land. Doing tasks heals it again.
 - **Shop:** spend coins on trees, flowers, animals and more. They are placed on your island automatically.
@@ -41,5 +42,5 @@ Data is saved per device (and the Home Screen app has its own storage, separate 
 ## Credits
 
 Island art: [Sprout Lands](https://cupnooble.itch.io/sprout-lands-asset-pack) by Cup Nooble (non-commercial use, credit required).
-Extra trees and rocks: [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack) by Pixel-boy & AAA (CC0).
+Extra trees, rocks, frog and parrot: [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack) by Pixel-boy & AAA (CC0).
 Details in [assets/CREDITS.md](assets/CREDITS.md).

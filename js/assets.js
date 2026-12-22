@@ -18,6 +18,8 @@ const FILES = {
   cow:     'assets/sprout/cow.png',
   chest:   'assets/sprout/chest.png',
   ninja:   'assets/ninja/nature.png',
+  frog:    'assets/ninja/frog.png',
+  parrot:  'assets/ninja/parrot.png',
 };
 
 // Only these sheets wilt (animals, fences, water don't).
@@ -64,6 +66,11 @@ export const SPR = {
   cow:         { sheet: 'cow',     x: 0, y: 0,  w: 32, h: 32, frames: 3 },
   cowWalk:     { sheet: 'cow',     x: 0, y: 32, w: 32, h: 32, frames: 2 },
   chest:   { sheet: 'chest',   x: 16, y: 16, w: 16, h: 16 },
+  // streak rewards
+  frog:     { sheet: 'frog',   x: 0,  y: 0, w: 16, h: 16 },
+  frogJump: { sheet: 'frog',   x: 16, y: 0, w: 16, h: 16 },
+  parrot:   { sheet: 'parrot', x: 0,  y: 0, w: 16, h: 16, frames: 2 },
+  nest:     { sheet: 'nest',   x: 0,  y: 0, w: 16, h: 7 },
   // Ninja Adventure
   cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
   roundTree: { sheet: 'ninja', x: 48,  y: 288, w: 48, h: 48 },
@@ -128,11 +135,37 @@ function removeWhiteOutline(image, keys) {
   return c;
 }
 
+// The bird nest isn't in any pack, so it is drawn here, pixel by pixel.
+const NEST = [
+  '..oooooooooooo..',
+  '.olllblllbllllo.',
+  'obllbllblllbllbo',
+  'obbbbbbbbbbbbbbo',
+  '.obblbbbblbbbbo.',
+  '..oobbbbbbbboo..',
+  '....oooooooo....',
+];
+function pixelSheet(rows, colors) {
+  const c = document.createElement('canvas');
+  c.width = rows[0].length;
+  c.height = rows.length;
+  const ctx = c.getContext('2d');
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (!colors[ch]) return;
+    ctx.fillStyle = colors[ch];
+    ctx.fillRect(x, y, 1, 1);
+  }));
+  return c;
+}
+
 export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) => {
   let im = await loadImage(src);
   if (NO_OUTLINE[name]) im = removeWhiteOutline(im, NO_OUTLINE[name]);
   sheets[name] = TINTABLE.has(name) ? [im, tint(im, 1), tint(im, 2)] : [im, im, im];
-}));
+})).then(() => {
+  const nest = pixelSheet(NEST, { o: '#3b2418', b: '#7a4a2a', l: '#b07a45' });
+  sheets.nest = [nest, nest, nest];
+});
 
 // Copies a piece of a sheet. `dry` can be in-between (e.g. 0.4): then the
 // drier version is laid on top, partly see-through, for a smooth fade.

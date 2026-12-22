@@ -99,6 +99,7 @@ function exampleState() {
     groups: [{ id: 'sport', name: 'Sport', freq: 'weekly' }],
     items: [],          // things bought in the shop: { id, type, x, y }
     mascot: 'puppy',    // which character lives on the island
+    seenRewards: [],    // streak rewards whose popup was shown
     log: {}, // { "2026-12-21": { taskId: timesDone } }
   };
 }
@@ -112,6 +113,7 @@ function normalize(s) {
   s.items ??= [];
   s.groups ??= [];
   s.mascot ??= 'puppy';
+  s.seenRewards ??= [];
   for (const t of s.tasks) if (!DIFFICULTY[t.difficulty]) t.difficulty = 'medium'; // older tasks
   s.coins = Number(s.coins) || 0;
   s.lastSeenDay ??= todayKey();
@@ -207,20 +209,58 @@ export function dayScore(day, s = state) {
   return total ? units.reduce((a, u) => a + u.weight * u.progress, 0) / total : null;
 }
 
+// Rewards for good days in a row. They are never taken away, but they can get "sleepy".
+export const STREAK_REWARDS = [
+  { id: 'nest',      days: 3,   emoji: '🪺', name: 'Bird nest',   text: 'A little bird moved in after 3 good days in a row.' },
+  { id: 'pond',      days: 7,   emoji: '🐸', name: 'Frog pond',   text: 'A frog found a home after a whole week of good days.' },
+  { id: 'bridge',    days: 14,  emoji: '🌉', name: 'Bridge & tiny island', text: 'Two weeks in a row! A bridge leads to a tiny island with a treasure chest.' },
+  { id: 'waterfall', days: 30,  emoji: '💧', name: 'Waterfall',   text: 'A whole month of good days. Water now falls from the rocks.' },
+  { id: 'dock',      days: 100, emoji: '⚓', name: 'Little dock', text: '100 good days in a row. You built a dock out into the sea.' },
+];
+
 // Good days in a row. Days without daily tasks are skipped (they neither break nor grow it).
 // Today only counts once it is good, so an unfinished today never breaks the streak.
+//
+// Rewards: reaching N good days in a row unlocks a reward for good.
+// When a streak breaks, the newest awake reward falls asleep (only if none is asleep yet).
+// Every 7 bad days without a good day, the next older one falls asleep too.
+// 3 good days in a row wake everything up again.
 export function streakInfo(s = state, today = todayKey()) {
-  let current = 0, best = 0, run = 0;
+  let best = 0, run = 0, bad = 0;
+  const unlocked = []; // in order of unlocking: { id, day }
+  const sleepy = new Set();
+  const newestAwake = () => [...unlocked].reverse().find(u => !sleepy.has(u.id));
+
+  const goodDay = day => {
+    run++; bad = 0;
+    best = Math.max(best, run);
+    if (run >= 3) sleepy.clear();
+    for (const r of STREAK_REWARDS) if (run >= r.days && !unlocked.some(u => u.id === r.id)) unlocked.push({ id: r.id, day });
+  };
+  const badDay = () => {
+    if (run > 0 && !sleepy.size && newestAwake()) sleepy.add(newestAwake().id);
+    run = 0; bad++;
+    if (bad % 7 === 0 && newestAwake()) sleepy.add(newestAwake().id);
+  };
+
   for (let d = s.createdDay; d < today; d = addDays(d, 1)) {
     const sc = dayScore(d, s);
     if (sc === null) continue;
-    run = sc >= GOOD_DAY ? run + 1 : 0;
-    best = Math.max(best, run);
+    if (sc >= GOOD_DAY) goodDay(d); else badDay();
   }
   const todayScore = dayScore(today, s);
   const todayGood = todayScore !== null && todayScore >= GOOD_DAY;
-  current = run + (todayGood ? 1 : 0);
-  return { current, best: Math.max(best, current), todayScore, todayGood };
+  if (todayGood) goodDay(today);
+
+  const rewards = unlocked.map(u => ({ ...STREAK_REWARDS.find(r => r.id === u.id), day: u.day, sleepy: sleepy.has(u.id) }));
+  const next = STREAK_REWARDS.find(r => !unlocked.some(u => u.id === r.id)) || null;
+  return { current: run, best, todayScore, todayGood, rewards, next };
+}
+
+// Rewards whose "new!" popup was already shown.
+export function markRewardSeen(id) {
+  if (!state.seenRewards.includes(id)) state.seenRewards.push(id);
+  save();
 }
 
 // Returns true if it counted (false if already done / weekly goal full).
@@ -308,6 +348,11 @@ export function buyItem(type, spot) {
   state.items.push({ id: uid(), type, x: spot.x, y: spot.y });
   save();
   return true;
+}
+
+export function moveItem(id, spot) {
+  const it = state.items.find(i => i.id === id);
+  if (it && spot) { it.x = spot.x; it.y = spot.y; save(); }
 }
 
 export function setMascot(id) {

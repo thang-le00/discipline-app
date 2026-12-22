@@ -19,8 +19,8 @@ This project is non-commercial.
 **Ninja Adventure - Asset Pack** by Pixel-boy and AAA
 https://pixel-boy.itch.io/ninja-adventure-asset-pack
 
-Released under CC0 1.0 Universal (see `ninja/LICENSE.txt`).
+Used: trees and rocks (`nature.png`), frog (`frog.png`), parrot (`parrot.png`). Released under CC0 1.0 Universal (see `ninja/LICENSE.txt`).
 
 ## Characters
 
-The island characters (in `js/characters.js`) are original pixel art made for this app.
+The island characters (in `js/characters.js`) and the bird nest (in `js/assets.js`) are original pixel art made for this app.

@@ -38,6 +38,10 @@ const BLOCKING = new Set(['treeSmall', 'treeBig', 'treeApple', 'cherry', 'autumn
   'boulder', 'rocksBig', 'rockGrey', 'rock', 'stump', 'log', 'fence', 'coop', 'chest', 'bush', 'berryBush', 'sunflower']);
 const ANIMALS = { chicken: { walk: 'chickenWalk', speed: 9, range: 2 }, cow: { walk: 'cowWalk', speed: 5, range: 2 } };
 
+// Streak rewards live right next to your character (these tiles are kept free for them).
+export const REWARD_SPOTS = { nest: { x: C - 1, y: C - 1, w: 1 }, pond: { x: C + 1, y: C + 1, w: 2 } };
+const hasReward = (world, id) => (world.streak?.rewards || []).find(r => r.id === id);
+
 // A fixed "random" number 0..1 for a tile, so things don't jump around.
 export function hash(x, y, salt = 0) {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(salt, 1442695041);
@@ -91,6 +95,13 @@ function layout(categories, world) {
         if (c.theme === 'farm' && t.stage >= 1 && t.land) t.field = true;
       });
   }
+  // the frog pond (streak reward): one water tile with land all around it
+  if (hasReward(world, 'pond')) {
+    const p = REWARD_SPOTS.pond;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= p.w; ox++) grid[p.y + oy][p.x + ox].land = true;
+    for (let i = 0; i < p.w; i++) Object.assign(grid[p.y][p.x + i], { land: false, pond: true, rewardPond: true });
+  }
+
   // only turn into pond water where it is surrounded by land, so lakes never leak into the sea
   const ponds = [];
   for (const row of grid) for (const t of row) {
@@ -152,6 +163,7 @@ export function findSpot(state, world, type, seed) {
     if (d) for (const ox of footprint(d)) taken.add(`${it.x + ox},${it.y}`);
   }
   taken.add(`${C},${C}`); // the character's spot
+  for (const p of Object.values(REWARD_SPOTS)) for (let i = 0; i < p.w; i++) taken.add(`${p.x + i},${p.y}`); // kept free for streak rewards
   const big = footprint(def).length > 1;
   let best = null, bestScore = Infinity;
   for (const row of grid) for (const t of row) {
@@ -207,6 +219,12 @@ export function buildScene(state, world) {
     c.width = c.height = W;
     const wc = c.getContext('2d');
     for (let y = 0; y < box.size; y++) for (let x = 0; x < box.size; x++) drawWater(wc, x * T, y * T, f);
+    // a sleepy frog pond gets murky
+    if (hasReward(world, 'pond')?.sleepy) {
+      const p = REWARD_SPOTS.pond;
+      wc.fillStyle = 'rgba(58, 52, 18, 0.55)';
+      wc.fillRect((p.x - box.x) * T, (p.y - box.y) * T, p.w * T, T);
+    }
     return c;
   });
 
@@ -256,6 +274,7 @@ export function buildScene(state, world) {
     }
     if (t.home && !(x === C && y === C)) continue;
     if (x === C && y === C) continue; // character, drawn separately
+    if (t.rewardPond) continue; // the frog pond draws its own things
     if (t.pond) {
       const name = regionSprite(t);
       if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
@@ -266,6 +285,35 @@ export function buildScene(state, world) {
     // neglected land gets weeds
     if (!name && t.tier > 0 && !t.field && hash(x, y, 4) < (t.tier === 1 ? 0.3 : 0.55)) name = hash(x, y, 5) < 0.5 ? 'tuft' : 'tuft2';
     if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
+  }
+
+  // streak rewards
+  const nest = hasReward(world, 'nest');
+  if (nest) {
+    const { x, y } = REWARD_SPOTS.nest;
+    blocked.add(`${x},${y}`);
+    objects.push({ sort: y * T + 15, draw: (ctx, time) => {
+      const px = x * T, py = y * T;
+      drawSprite(ctx, 'stump', px, py);
+      // the bird sits in the nest; awake it looks around now and then
+      const look = !nest.sleepy && Math.floor(time / 900) % 5 === 0 ? 1 : 0;
+      drawSprite(ctx, 'parrot', px, py - 11, 0, look, Math.floor(time / 4500) % 2 === 1);
+      drawSprite(ctx, 'nest', px, py - 1);
+      if (nest.sleepy) drawZzz(ctx, px + 12, py - 12, time);
+    } });
+  }
+  const pond = hasReward(world, 'pond');
+  if (pond) {
+    const { x, y } = REWARD_SPOTS.pond;
+    objects.push({ sort: y * T + 8, draw: (ctx, time) => {
+      const px = x * T + 3, py = y * T;
+      drawSprite(ctx, 'lily', px + 15, py + 2);
+      drawSprite(ctx, 'lilyBig', px, py);
+      // the frog sits on a lily pad and hops on the spot every few seconds
+      const hop = !pond.sleepy && time % 5000 < 350;
+      drawSprite(ctx, hop ? 'frogJump' : 'frog', px, py - 6 - (hop ? 3 : 0), 0, 0, Math.floor(time / 7000) % 2 === 1);
+      if (pond.sleepy) drawZzz(ctx, px + 12, py - 8, time);
+    } });
   }
 
   const walkable = (x, y) => {
@@ -307,6 +355,40 @@ export function updateScene(scene, dt) {
   }
 }
 
+// A small picture of one reward for the "new reward" popup (2x2 tiles, drawn on water + grass).
+export function drawRewardPreview(canvas, id, time) {
+  canvas.width = canvas.height = 2 * T;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) drawWater(ctx, x * T, y * T, Math.floor(time / 500) % 4);
+  if (id === 'nest') {
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) drawLand(ctx, x * T, y * T, () => true, () => 0, -1);
+    drawSprite(ctx, 'stump', 8, 14);
+    drawSprite(ctx, 'parrot', 8, 3, 0, Math.floor(time / 900) % 5 === 0 ? 1 : 0);
+    drawSprite(ctx, 'nest', 8, 13);
+  } else if (id === 'pond') {
+    drawSprite(ctx, 'lilyBig', 8, 12);
+    const hop = time % 3000 < 350;
+    drawSprite(ctx, hop ? 'frogJump' : 'frog', 8, 6 - (hop ? 3 : 0));
+  }
+}
+
+// A sleeping "z z" floating up next to a sleepy reward.
+const ZED = ['oooo', '..o.', '.o..', 'oooo'];
+function drawZzz(ctx, x, y, time) {
+  for (let i = 0; i < 2; i++) {
+    const t = ((time / 1800) + i / 2) % 1;         // 0..1, each z rises and fades
+    const zx = Math.round(x + i * 3 + Math.sin(t * 6) * 1.5), zy = Math.round(y - t * 8);
+    ctx.globalAlpha = 1 - t * 0.8;
+    ZED.forEach((row, ry) => [...row].forEach((ch, rx) => {
+      if (ch !== 'o') return;
+      ctx.fillStyle = '#2b2b3a'; ctx.fillRect(zx + rx + 1, zy + ry + 1, 1, 1); // shadow
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(zx + rx, zy + ry, 1, 1);
+    }));
+  }
+  ctx.globalAlpha = 1;
+}
+
 // Draws one picture of the island. `time` is in milliseconds.
 export function drawScene(canvas, scene, time) {
   const { box } = scene;
@@ -323,7 +405,7 @@ export function drawScene(canvas, scene, time) {
   ctx.save();
   ctx.translate(-box.x * T, -box.y * T);
   const things = [
-    ...scene.objects.map(o => ({ sort: o.sort, draw: () => drawSprite(ctx, o.name, o.px, o.py, o.dry, Math.floor(time / 450) + o.frameOffset) })),
+    ...scene.objects.map(o => ({ sort: o.sort, draw: o.draw ? () => o.draw(ctx, time) : () => drawSprite(ctx, o.name, o.px, o.py, o.dry, Math.floor(time / 450) + o.frameOffset) })),
     ...scene.animals.map(a => ({ sort: a.py, draw: () => {
       const moving = !!a.target && a.wait <= 0;
       const key = moving ? ANIMALS[a.name].walk : a.name;
