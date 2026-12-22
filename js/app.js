@@ -163,7 +163,7 @@ function renderIsland() {
     <div class="card explain">
       <p>🎁 <b>Tap a reward or landmark</b> on the island (like the bird nest) to see what it is.</p>
       <p>✅ <b>Required tasks</b> make their region grow: more land, bigger trees, buildings…</p>
-      <p>🦝 <b>Big regions</b> get a landmark: something special moves in. It rests while its region wilts.</p>
+      <p>🦝 <b>Big regions</b> unlock a landmark. When all your daily tasks are done, one of them visits for 12 hours, a different one each time.</p>
       <p>🥀 <b>Missing them</b> costs health. The region wilts, weeds take over and your island friend gets sad. At 0 health you lose land.</p>
       <p>💚 Doing your tasks again heals everything.</p>
     </div>`;
@@ -253,9 +253,14 @@ function renderMore() {
 
 const RENDER = { today: renderToday, island: renderIsland, shop: renderShop, more: renderMore };
 
+let visitTimer = null;
 function render() {
   world = S.computeWorld();
   world.streak = S.streakInfo();
+  world.visit = S.currentVisit();
+  // when the visitor's 12 hours are over, draw the island again without it
+  clearTimeout(visitTimer);
+  if (world.visit) visitTimer = setTimeout(render, Math.min(world.visit.until - Date.now() + 500, 2 ** 31 - 1));
   makeRoomForRewards();
   scene = buildScene(S.getState(), world);
   RENDER[tab]();
@@ -540,14 +545,14 @@ const ACTIONS = {
   toggle(id) {
     const t = S.getState().tasks.find(t => t.id === id);
     if (S.doneOn(id, S.todayKey())) { S.undoTask(t); render(); return; }
-    const wasGood = S.streakInfo().todayGood;
+    const wasGood = S.streakInfo().todayGood, visit = S.currentVisit();
     S.completeTask(t);
-    celebrate(t, wasGood);
+    celebrate(t, wasGood, visit);
   },
   plus(id) {
     const t = S.getState().tasks.find(t => t.id === id);
-    const wasGood = S.streakInfo().todayGood;
-    if (S.completeTask(t)) celebrate(t, wasGood);
+    const wasGood = S.streakInfo().todayGood, visit = S.currentVisit();
+    if (S.completeTask(t)) celebrate(t, wasGood, visit);
     else toast('Weekly goal already reached 💪');
   },
   minus(id) { S.undoTask(S.getState().tasks.find(t => t.id === id)); render(); },
@@ -575,11 +580,17 @@ const ACTIONS = {
   },
 };
 
-function celebrate(t, wasGood) {
+function celebrate(t, wasGood, visitBefore) {
   const day = S.todayKey();
   render();
   const cat = S.category(t.categoryId);
   if (t.kind === 'bonus') return toast(`+${t.coins} 🪙 bonus!`);
+  const visit = S.currentVisit();
+  if (visit && visit.at !== visitBefore?.at) {
+    const c = S.category(visit.categoryId), L = S.LANDMARKS[c.theme];
+    if (S.streakInfo().todayGood && !wasGood) $('.streak')?.classList.add('pop');
+    return toast(`All daily tasks done! ${L.emoji} ${L.visit} (12 hours)`);
+  }
   const st = S.streakInfo();
   if (st.todayGood && !wasGood) {
     toast(st.current > 1 ? `Good day! 🔥 ${st.current} days in a row` : 'Good day! 🔥 Your streak has started');
@@ -606,8 +617,9 @@ function islandTap(e, wrap) {
   const since = S.parseDay(r.day).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
   bubble.innerHTML = r.landmark
     ? `<b>${r.emoji} ${esc(r.name)}</b>
-      <span>Landmark of ${esc(r.category)} · since ${since}</span>
-      ${r.sleepy ? `<span>💤 Resting while ${esc(r.category)} wilts. Do its tasks to bring it back.</span>` : ''}`
+      <span>From ${esc(r.category)} · unlocked ${since}</span>
+      <span>Visit no. ${r.count} · here until ${new Date(r.until).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>
+      ${r.sleepy ? `<span>💤 Resting while ${esc(r.category)} wilts. Do its tasks to wake it up.</span>` : ''}`
     : `<b>${r.emoji} ${esc(r.name)}</b>
       <span>For ${r.days} good days in a row · since ${since}</span>
       ${r.sleepy ? '<span>💤 Asleep. 3 good days in a row wake it up.</span>' : ''}`;
@@ -664,6 +676,7 @@ requestAnimationFrame(tick);
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && S.todayKey() !== shownDay) { shownDay = S.todayKey(); render(); checkMissed(); }
+  else if (!document.hidden && world?.visit && Date.now() >= world.visit.until) render(); // the visitor has left
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

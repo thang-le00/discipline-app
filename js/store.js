@@ -100,6 +100,7 @@ function exampleState() {
     items: [],          // things bought in the shop: { id, type, x, y }
     mascot: 'puppy',    // which character lives on the island
     seenRewards: [],    // streak rewards whose popup was shown
+    visits: [],         // landmark visits: { day, at (time in ms), categoryId }
     log: {}, // { "2026-12-21": { taskId: timesDone } }
   };
 }
@@ -114,6 +115,7 @@ function normalize(s) {
   s.groups ??= [];
   s.mascot ??= 'puppy';
   s.seenRewards ??= [];
+  s.visits ??= [];
   for (const t of s.tasks) if (!DIFFICULTY[t.difficulty]) t.difficulty = 'medium'; // older tasks
   s.coins = Number(s.coins) || 0;
   s.lastSeenDay ??= todayKey();
@@ -311,8 +313,37 @@ export function completeTask(task) {
   if (task.freq === 'daily' ? doneOn(task.id, day) : weekCount(state, task.id, day) >= task.target) return false;
   setDone(task.id, day, doneOn(task.id, day) + 1);
   state.coins += task.coins;
+  if (task.freq === 'daily' && task.kind === 'required') startVisit(day);
   save();
   return true;
+}
+
+// ---------- landmark visits ----------
+// Once all of today's required daily tasks are done, one unlocked landmark comes to visit
+// for 12 hours. Each time it is the one that has been away the longest, so they take turns.
+export const VISIT_HOURS = 12;
+
+export function unlockedLandmarks(s = state, world = computeWorld(s)) {
+  return s.categories.filter(c => LANDMARKS[c.theme] && world.regions[c.id]?.landmarkDay);
+}
+
+function startVisit(day) {
+  const units = dailyUnits(day);
+  if (!units.length || !units.every(u => u.done)) return;
+  if (state.visits.some(v => v.day === day)) return; // one visit per day
+  const pool = unlockedLandmarks();
+  if (!pool.length) return;
+  const lastSeen = c => Math.max(-1, ...state.visits.filter(v => v.categoryId === c.id).map(v => v.at));
+  const next = pool.reduce((a, b) => lastSeen(b) < lastSeen(a) ? b : a);
+  state.visits.push({ day, at: Date.now(), categoryId: next.id });
+}
+
+// The landmark visiting right now (or null): { categoryId, at, until, count }.
+export function currentVisit(now = Date.now(), s = state) {
+  const v = s.visits[s.visits.length - 1];
+  if (!v || now - v.at >= VISIT_HOURS * 36e5) return null;
+  if (!s.categories.some(c => c.id === v.categoryId)) return null;
+  return { ...v, until: v.at + VISIT_HOURS * 36e5, count: s.visits.filter(x => x.categoryId === v.categoryId).length };
 }
 
 // Undo one completion from today.
@@ -434,16 +465,17 @@ export function healthStatus(h) {
   return { tier: 2, label: 'Overgrown', cls: 'bad' };
 }
 
-// Landmarks: when a region grows big, something special moves in (one per theme).
-// They stay while the region keeps its size, and doze off while it wilts.
+// Landmarks: when a region grows big, its landmark is unlocked (one per theme).
+// It stays unlocked while the region keeps its size. Only one visits the island at a time
+// (see startVisit), and it rests while its region wilts.
 export const LANDMARK_GROWTH = 15; // about 2 weeks of one medium daily task
 export const LANDMARKS = {
-  forest:   { emoji: '🦝', name: 'Raccoon',     arrive: 'A raccoon moved into the forest',      leave: 'The raccoon left the forest' },
-  garden:   { emoji: '🐝', name: 'Beehive',     arrive: 'Bees moved into the flower garden',    leave: 'The bees left the flower garden' },
-  farm:     { emoji: '⚙️', name: 'Water mill',  arrive: 'A water mill was built by the fields', leave: 'The water mill fell apart' },
-  village:  { emoji: '🐴', name: 'Horse',       arrive: 'A horse joined the farmyard',          leave: 'The horse left the farmyard' },
-  lake:     { emoji: '🐟', name: 'Fish',        arrive: 'A fish now lives in the lake',         leave: 'The fish swam away' },
-  mountain: { emoji: '🚩', name: 'Summit flag', arrive: 'A flag now waves on the mountains',    leave: 'The flag on the mountains fell down' },
+  forest:   { emoji: '🦝', name: 'Raccoon', visit: 'The raccoon came to visit',     arrive: 'You met a raccoon in the forest',      leave: 'The raccoon left the forest' },
+  garden:   { emoji: '🐝', name: 'Beehive', visit: 'The bees are buzzing in the garden',     arrive: 'You found bees in the flower garden',    leave: 'The bees left the flower garden' },
+  farm:     { emoji: '⚙️', name: 'Water mill', visit: 'The water mill is turning',  arrive: 'A water mill was built by the fields', leave: 'The water mill fell apart' },
+  village:  { emoji: '🐴', name: 'Horse', visit: 'The horse came to visit',       arrive: 'You met a horse in the farmyard',          leave: 'The horse left the farmyard' },
+  lake:     { emoji: '🐟', name: 'Fish', visit: 'The fish is jumping in the lake',        arrive: 'You spotted a fish in the lake',         leave: 'The fish swam away' },
+  mountain: { emoji: '🚩', name: 'Summit flag', visit: 'The flag is waving on the mountains', arrive: 'You planted a flag on the mountains',    leave: 'The flag on the mountains fell down' },
 };
 
 export function computeWorld(s = state, today = todayKey()) {

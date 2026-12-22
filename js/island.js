@@ -178,7 +178,7 @@ function layout(categories, world) {
     }
   }
 
-  // landmarks: one per big region, on the first fitting tile (so it stays in the same place)
+  // landmarks: only the one visiting right now (see store.js), on the first fitting tile of its region
   const landmarks = [];
   const reserved = new Set();
   for (const p of Object.values(REWARD_SPOTS)) for (let oy = -1; oy <= 2; oy++) for (let i = -1; i <= p.w; i++) reserved.add(`${p.x + i},${p.y + oy}`);
@@ -187,6 +187,7 @@ function layout(categories, world) {
   const openSea = t => free(t) && !t.land && !t.pond && [-1, 0, 1].every(dx => { const n = grid[t.y][t.x + dx]; return n && !n.rewardWater; });
   for (const c of categories) {
     const r = world.regions[c.id];
+    if (world.visit?.categoryId !== c.id) continue;
     if (!LANDMARKS[c.theme] || !r || r.growth < LANDMARK_GROWTH - 1e-9) continue;
     const tiles = order.get(c.id).filter(t => t.land && t.dist >= 2.5);
     let spot = null;
@@ -208,7 +209,7 @@ function layout(categories, world) {
     }
     if (!spot) continue;
     spot.landmark = c.theme;
-    landmarks.push({ x: spot.x, y: spot.y, theme: c.theme, category: c, sleepy: healthStatus(r.health).tier > 0, day: r.landmarkDay });
+    landmarks.push({ x: spot.x, y: spot.y, theme: c.theme, category: c, sleepy: healthStatus(r.health).tier > 0, day: r.landmarkDay, visit: world.visit });
     // keep the tiles around it free (tall trees there would hide it); the raccoon gets a whole clearing
     const around = c.theme === 'forest' ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[0, -1], [0, 1]];
     for (const [dx, dy] of around) {
@@ -526,7 +527,7 @@ function addLandmark(lm, objects, hotspots, blocked) {
   const { x, y, theme, sleepy } = lm;
   const px = x * T, py = y * T;
   const L = LANDMARKS[theme];
-  const info = { ...L, day: lm.day, sleepy, category: lm.category.name, landmark: true };
+  const info = { ...L, day: lm.day, sleepy, category: lm.category.name, landmark: true, count: lm.visit.count, until: lm.visit.until };
   const tap = (dx, dy, w, h) => hotspots.push({ reward: info, x: px + dx, y: py + dy, w, h });
   const add = (sort, draw) => objects.push({ sort, draw });
   if (theme !== 'lake' && theme !== 'farm') blocked.add(`${x},${y}`);
