@@ -711,7 +711,7 @@ function tick(now) {
   const dt = Math.min(0.5, (now - lastTick) / 1000);
   lastTick = now;
   updateScene(scene, dt);
-  drawIslands(now);
+  drawIslands(performance.now()); // the same clock everywhere (iPhones can give animation frames a different one)
 }
 requestAnimationFrame(tick);
 
