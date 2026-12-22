@@ -40,7 +40,8 @@ const ANIMALS = { chicken: { walk: 'chickenWalk', speed: 9, range: 2 }, cow: { w
 
 // Streak rewards live right next to your character (these tiles are kept free for them).
 export const REWARD_SPOTS = { nest: { x: C - 1, y: C - 1, w: 1 }, pond: { x: C + 1, y: C + 1, w: 2 } };
-const hasReward = (world, id) => (world.streak?.rewards || []).find(r => r.id === id);
+const FROG_EVERY = 4000, FROG_JUMP = 550; // the frog jumps every 4 s, a jump takes 0.55 s
+const hasReward =(world, id) => (world.streak?.rewards || []).find(r => r.id === id);
 
 // A fixed "random" number 0..1 for a tile, so things don't jump around.
 export function hash(x, y, salt = 0) {
@@ -309,10 +310,23 @@ export function buildScene(state, world) {
       const px = x * T + 3, py = y * T;
       drawSprite(ctx, 'lily', px + 15, py + 2);
       drawSprite(ctx, 'lilyBig', px, py);
-      // the frog sits on a lily pad and hops on the spot every few seconds
-      const hop = !pond.sleepy && time % 5000 < 350;
-      drawSprite(ctx, hop ? 'frogJump' : 'frog', px, py - 6 - (hop ? 3 : 0), 0, 0, Math.floor(time / 7000) % 2 === 1);
-      if (pond.sleepy) drawZzz(ctx, px + 12, py - 8, time);
+      // asleep: sits still on the big lily pad with closed eyes
+      if (pond.sleepy) {
+        drawSprite(ctx, 'frogSleep', px, py - 6);
+        drawZzz(ctx, px + 12, py - 8, time);
+        return;
+      }
+      // awake: every few seconds it jumps over to the other lily pad (always looking at the other one)
+      const pads = [{ x: px, y: py - 6 }, { x: px + 15, y: py - 4 }];
+      const cycle = Math.floor(time / FROG_EVERY), into = time % FROG_EVERY;
+      const to = pads[cycle % 2], from = pads[(cycle + 1) % 2];
+      if (into < FROG_JUMP) {
+        const t = into / FROG_JUMP;
+        const fx = from.x + (to.x - from.x) * t, fy = from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * 7;
+        drawSprite(ctx, 'frogJump', fx, fy, 0, 0, to.x < from.x);
+      } else {
+        drawSprite(ctx, 'frog', to.x, to.y, 0, 0, to === pads[1]);
+      }
     } });
   }
 

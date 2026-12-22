@@ -69,6 +69,7 @@ export const SPR = {
   // streak rewards
   frog:     { sheet: 'frog',   x: 0,  y: 0, w: 16, h: 16 },
   frogJump: { sheet: 'frog',   x: 16, y: 0, w: 16, h: 16 },
+  frogSleep: { sheet: 'frogSleep', x: 0, y: 0, w: 16, h: 16 },
   parrot:   { sheet: 'parrot', x: 0,  y: 0, w: 16, h: 16, frames: 2 },
   nest:     { sheet: 'nest',   x: 0,  y: 0, w: 16, h: 7 },
   // Ninja Adventure
@@ -165,7 +166,21 @@ export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) =
 })).then(() => {
   const nest = pixelSheet(NEST, { o: '#3b2418', b: '#7a4a2a', l: '#b07a45' });
   sheets.nest = [nest, nest, nest];
+  const sleepy = sleepingFrog(sheets.frog[0]);
+  sheets.frogSleep = [sleepy, sleepy, sleepy];
 });
+
+// A sleeping frog: the sitting frog with its eyes (1-pixel dots) closed to 2x1 black lines.
+function sleepingFrog(image) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(image, 0, 0, 16, 16, 0, 0, 16, 16);
+  ctx.fillStyle = '#141b1b';
+  ctx.fillRect(5, 5, 2, 1);
+  ctx.fillRect(8, 5, 2, 1);
+  return c;
+}
 
 // Copies a piece of a sheet. `dry` can be in-between (e.g. 0.4): then the
 // drier version is laid on top, partly see-through, for a smooth fade.
