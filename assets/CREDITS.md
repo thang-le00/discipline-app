@@ -21,10 +21,9 @@ https://pixel-boy.itch.io/ninja-adventure-asset-pack
 
 Used: trees and rocks (`nature.png`), frog (`frog.png`), parrot (`parrot.png`), waterfall (`waterfall-*.png`, recoloured to match the Sprout Lands water), raccoon (`raccoon.png`), horse (`horse.png`), fish (`fish.png`), flag (`flag.png`), water mill (`watermill.png`). Released under CC0 1.0 Universal (see `ninja/LICENSE.txt`).
 
-## Music (folder `music/`)
+## Music
 
-**Chill lofi inspired** by omfgdude, https://opengameart.org/content/chill-lofi-inspired
-Released under CC0 (public domain). File: `chill-lofi.mp3`.
+No music files are part of this app. The 🎵 button plays the internet radio station **Japan City Pop** live (stream found via https://www.radio-browser.info). The station is responsible for the music it broadcasts.
 
 ## Characters
 

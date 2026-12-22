@@ -249,7 +249,7 @@ function renderMore() {
     <div class="card muted credits">
       <p>Island art: <a href="https://cupnooble.itch.io/sprout-lands-asset-pack" target="_blank" rel="noopener">Sprout Lands</a> by Cup Nooble (non-commercial use).</p>
       <p>Extra trees, rocks, frog, parrot, waterfall, raccoon, horse, fish, flag &amp; water mill: <a href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noopener">Ninja Adventure</a> by Pixel-boy &amp; AAA (CC0).</p>
-      <p>Music: <a href="https://opengameart.org/content/chill-lofi-inspired" target="_blank" rel="noopener">Chill lofi inspired</a> by omfgdude (CC0).</p>
+      <p>Music: live from the radio station Japan City Pop (found via <a href="https://www.radio-browser.info" target="_blank" rel="noopener">radio-browser.info</a>). Needs internet.</p>
     </div>
     <p class="footer muted">Discipline · made with 💪</p>`;
   $('#import-file').addEventListener('change', onImportFile);
