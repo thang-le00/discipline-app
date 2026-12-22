@@ -347,14 +347,11 @@ export function buildScene(state, world) {
     c.width = c.height = W;
     const wc = c.getContext('2d');
     for (let y = 0; y < box.size; y++) for (let x = 0; x < box.size; x++) drawWater(wc, x * T, y * T, f);
-    // a sleepy frog pond gets murky
-    if (hasReward(world, 'pond')?.sleepy) {
-      const p = REWARD_SPOTS.pond;
-      wc.fillStyle = 'rgba(58, 52, 18, 0.55)';
-      wc.fillRect((p.x - box.x) * T, (p.y - box.y) * T, pondWidth(world) * T, T);
-    }
     return c;
   });
+  // a sleepy frog pond gets murky (drawn once in drawScene, not into the water that repeats)
+  const p = REWARD_SPOTS.pond;
+  const murk = hasReward(world, 'pond')?.sleepy ? { x: (p.x - box.x) * T, y: (p.y - box.y) * T, w: pondWidth(world) * T, h: T } : null;
 
   // which tiles have bought items on them
   const itemsAt = new Map();
@@ -530,7 +527,7 @@ export function buildScene(state, world) {
     regionSpots[c.id] = { x: t.x * T + 8, y: t.y * T + 8 };
   }
 
-  return { box, ground, water, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier,
+  return { box, ground, water, murk, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier,
     asleep: staying.filter(a => a.sleep).length, gone: gone.size, hotspots, regionSpots };
 }
 
@@ -836,24 +833,32 @@ function drawRegionSparkles(ctx, scene, time) {
 }
 
 // Draws one picture of the island. `time` is in milliseconds.
+const ZOOM_OUT = 0.12; // extra water above and below the small Today island (share of its height)
+
 export function drawScene(canvas, scene, time) {
   const { box } = scene;
   const W = box.size * T;
-  // a 'wide' canvas (the Today card) is as wide as its card: the island sits in the middle, water all around
-  const ratio = canvas.classList.contains('wide') && canvas.clientHeight ? canvas.clientWidth / canvas.clientHeight : 1;
-  const CW = Math.max(W, Math.round(W * ratio)), ox = Math.floor((CW - W) / 2);
-  if (canvas.width !== CW || canvas.height !== W) { canvas.width = CW; canvas.height = W; }
+  // a 'wide' canvas (the Today card) is as wide as its card: the island sits in the middle, water all around.
+  // While the card is small (scrolled down) it zooms out a little (data-zoom-out 0..1), so sparkles at the
+  // top and bottom edge stay in view.
+  const wide = canvas.classList.contains('wide');
+  const ratio = wide && canvas.clientHeight ? canvas.clientWidth / canvas.clientHeight : 1;
+  const oy = wide ? Math.round(W * ZOOM_OUT * (Number(canvas.dataset.zoomOut) || 0)) : 0;
+  const CH = W + 2 * oy, CW = Math.max(W, Math.round(CH * ratio)), ox = Math.floor((CW - W) / 2);
+  if (canvas.width !== CW || canvas.height !== CH) { canvas.width = CW; canvas.height = CH; }
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
   // water (animated, repeated sideways), then the prepared ground
   const water = scene.water[Math.floor(time / 500) % 4];
-  for (let x = ox - Math.ceil(ox / W) * W; x < CW; x += W) ctx.drawImage(water, x, 0);
-  ctx.drawImage(scene.ground, ox, 0);
+  for (let y = oy - Math.ceil(oy / W) * W; y < CH; y += W)
+    for (let x = ox - Math.ceil(ox / W) * W; x < CW; x += W) ctx.drawImage(water, x, y);
+  if (scene.murk) { ctx.fillStyle = 'rgba(58, 52, 18, 0.55)'; ctx.fillRect(ox + scene.murk.x, oy + scene.murk.y, scene.murk.w, scene.murk.h); }
+  ctx.drawImage(scene.ground, ox, oy);
 
   // everything standing up, sorted by how far down it is (lower = in front)
   ctx.save();
-  ctx.translate(ox - box.x * T, -box.y * T);
+  ctx.translate(ox - box.x * T, oy - box.y * T);
   const things = [
     ...scene.objects.map(o => ({ sort: o.sort, draw: o.draw ? () => o.draw(ctx, time) : () => drawSprite(ctx, o.name, o.px, o.py, o.dry, Math.floor(time / 450) + o.frameOffset) })),
     ...scene.animals.map(a => ({ sort: a.py, draw: () => {

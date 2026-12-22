@@ -86,7 +86,11 @@ function streakHint(streak) {
   if (scene.gone) {
     lines.push(`🐾 ${plural(scene.gone, 'animal')} wandered off. ${plural(daysLeft, 'good day')} in a row bring${scene.gone > 1 ? '' : 's'} ${scene.gone > 1 ? 'them' : 'it'} back.`);
   }
-  const sleepy = streak.rewards.filter(r => r.sleepy);
+  const naps = streak.rewards.filter(r => r.sleepy && r.nap); // bird / frog: wake up like the chickens
+  if (naps.length) {
+    lines.push(`💤 ${esc(naps.map(r => `${r.emoji} ${r.name}`).join(' & '))} ${naps.length > 1 ? 'are' : 'is'} asleep too. Finish tasks today to wake ${naps.length > 1 ? 'them' : 'it'} up.`);
+  }
+  const sleepy = streak.rewards.filter(r => r.sleepy && !r.nap);
   if (sleepy.length) {
     const names = sleepy.map(r => `${r.emoji} ${r.name}`).join(' & ');
     const still = sleepy.every(r => r.still); // a waterfall or chest doesn't sleep, it stops
@@ -666,7 +670,7 @@ function islandTap(e, wrap) {
       ${r.sleepy ? `<span>${r.still ? '⏸️ Stopped' : '💤 Asleep'} while ${esc(r.category)} wilts. Do its tasks to bring it back.</span>` : ''}`
     : `<b>${r.emoji} ${esc(r.name)}</b>
       <span>For ${r.days} good days in a row · since ${since}</span>
-      ${r.sleepy ? (r.still ? '<span>⏸️ Stopped for now. 3 good days in a row bring it back.</span>' : '<span>💤 Asleep. 3 good days in a row wake it up.</span>') : ''}`;
+      ${r.sleepy && r.nap ? '<span>💤 Asleep: yesterday wasn\'t a good day. Finish tasks today to wake it up.</span>' : r.sleepy ? (r.still ? '<span>⏸️ Stopped for now. 3 good days in a row bring it back.</span>' : '<span>💤 Asleep. 3 good days in a row wake it up.</span>') : ''}`;
   bubble.hidden = false;
   // place it above the tap, but keep it inside the picture
   const wr = wrap.getBoundingClientRect();
@@ -720,6 +724,8 @@ function pinIsland() {
   card.style.height = (ISLAND_BIG - lost) + 'px';
   card.style.marginBottom = lost + 'px'; // the space below grows as much: the tasks don't jump
   card.classList.toggle('pinned', scrolled > 0);
+  const canvas = card.querySelector('canvas');
+  if (canvas) canvas.dataset.zoomOut = p; // the small island zooms out a little (see drawScene)
 }
 window.addEventListener('scroll', pinIsland, { passive: true });
 
