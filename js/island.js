@@ -771,6 +771,18 @@ function drawZzz(ctx, x, y, time) {
   ctx.globalAlpha = 1;
 }
 
+// Your character reacts for a moment: react('happy') after ticking a task, react('sad') after undoing one.
+const REACT_MS = 2500;
+let reaction = null;
+export function react(kind) { reaction = { kind, start: performance.now() }; }
+function reactionAt(time) {
+  if (!reaction) return null;
+  const t = time - reaction.start;
+  if (t < 0 || t > REACT_MS) return null;
+  const hop = t < 900 ? Math.round(Math.abs(Math.sin(t / 900 * Math.PI * 2)) * 4) : 0; // two little jumps
+  return { kind: reaction.kind, hop };
+}
+
 // Draws one picture of the island. `time` is in milliseconds.
 export function drawScene(canvas, scene, time) {
   const { box } = scene;
@@ -800,7 +812,7 @@ export function drawScene(canvas, scene, time) {
       const s = SPR[key];
       drawSprite(ctx, key, a.px - s.w / 2, a.py - s.h + 1, 0, Math.floor(time / (moving ? 160 : 450)), a.flip);
     } })),
-    { sort: C * T + 14, draw: () => drawCharacter(ctx, scene.mascot, C * T + 8, C * T + 14, scene.mood, Math.floor(time / 500)) },
+    { sort: C * T + 14, draw: () => drawCharacter(ctx, scene.mascot, C * T + 8, C * T + 14, scene.mood, Math.floor(time / 500), reactionAt(time)) },
   ];
   things.sort((a, b) => a.sort - b.sort);
   for (const t of things) t.draw();

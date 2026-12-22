@@ -2,7 +2,7 @@
 
 import * as S from './store.js';
 import { musicOn, toggleMusic } from './music.js';
-import { buildScene, updateScene, drawScene, findSpot, drawRewardPreview, REWARD_SPOTS } from './island.js';
+import { buildScene, updateScene, drawScene, findSpot, drawRewardPreview, REWARD_SPOTS, react } from './island.js';
 import { ready as assetsReady, SPR, drawSprite } from './assets.js';
 import { CHARACTERS, characterCanvas } from './characters.js';
 
@@ -557,7 +557,7 @@ async function onImportFile(e) {
 const ACTIONS = {
   toggle(id) {
     const t = S.getState().tasks.find(t => t.id === id);
-    if (S.doneOn(id, S.todayKey())) { S.undoTask(t); render(); return; }
+    if (S.doneOn(id, S.todayKey())) { S.undoTask(t); react('sad'); render(); return; } // your character gets sad
     finishTask(t);
   },
   plus(id) {
@@ -565,7 +565,7 @@ const ACTIONS = {
     if (S.weekCount(S.getState(), t.id, S.todayKey()) >= t.target) return toast('Weekly goal already reached 💪');
     finishTask(t);
   },
-  minus(id) { S.undoTask(S.getState().tasks.find(t => t.id === id)); render(); },
+  minus(id) { if (S.undoTask(S.getState().tasks.find(t => t.id === id))) react('sad'); render(); },
   'new-task': () => openTaskSheet(null),
   journal: () => openJournal(),
   music() {
@@ -599,7 +599,9 @@ function finishTask(t) {
   const done = min => {
     const wasGood = S.streakInfo().todayGood, visits = S.getState().visits.length;
     const got = S.completeTask(t, min);
-    if (got) celebrate(t, wasGood, visits, got);
+    if (!got) return;
+    react('happy'); // your character is happy about it
+    celebrate(t, wasGood, visits, got);
   };
   if (!t.minutes) return done(null);
   const form = openSheet(`

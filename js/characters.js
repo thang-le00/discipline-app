@@ -13,6 +13,7 @@ const PAL = {
   d: '#4a3d5c', D: '#352b45', v: '#b89ad9', // imp purples
   g: '#a5d16b', G: '#6fa34a', y: '#f2eaa0', // frog
   r: '#f4b26a', R: '#d9823f', // cat orange
+  Y: '#ffd23f', // emoji yellow
 };
 
 export const CHARACTERS = [
@@ -125,13 +126,40 @@ const BUBBLES = [
   ['.ooooooo.', 'owwwwwwwo', 'owwwwwwwo', 'owkwkwkwo', 'owwwwwwwo', 'owwwwwwwo', '.oooooo..', '...oo....'],
   ['.ooooooo.', 'owwwbwwwo', 'owwbbbwwo', 'owbbbbbwo', 'owbbbbbwo', 'owwbbbwwo', '.oooooo..', '...oo....'],
 ];
+// Quick reactions after you tick (happy: a smiling face) or undo a task (sad: a face with a tear).
+const REACTIONS = {
+  happy: [
+    '.ooooooooo.',
+    'owwwYYYwwwo',
+    'owwYYYYYwwo',
+    'owYYkYkYYwo',
+    'owYYYYYYYwo',
+    'owYkYYYkYwo',
+    'owwYkkkYwwo',
+    'owwwYYYwwwo',
+    '.oooooooo..',
+    '...oo......',
+  ],
+  sad: [
+    '.ooooooooo.',
+    'owwwYYYwwwo',
+    'owwYYYYYwwo',
+    'owYYkYkYYwo',
+    'owYYbYYYYwo',
+    'owYYkkkYYwo',
+    'owwkYYYkwwo',
+    'owwwYYYwwwo',
+    '.oooooooo..',
+    '...oo......',
+  ],
+};
 
-function bubbleCanvas(tier) {
+function bubbleCanvas(tier) { // tier 0..2, or 'happy' / 'sad'
   const key = `bubble${tier}`;
   if (!cache.has(key)) {
-    const rows = BUBBLES[tier];
+    const rows = REACTIONS[tier] || BUBBLES[tier];
     const c = document.createElement('canvas');
-    c.width = 9;
+    c.width = rows[0].length;
     c.height = rows.length;
     const ctx = c.getContext('2d');
     rows.forEach((row, y) => [...row].forEach((ch, x) => {
@@ -145,12 +173,13 @@ function bubbleCanvas(tier) {
 }
 
 // Draws the character standing with its feet at (cx, bottom). `mood` is a tier 0..2.
-export function drawCharacter(ctx, id, cx, bottom, mood, frame) {
+// `reaction` (optional): { kind: 'happy' | 'sad', hop } right after you ticked or undid a task.
+export function drawCharacter(ctx, id, cx, bottom, mood, frame, reaction = null) {
   const img = characterCanvas(id);
-  const bob = frame % 2;
+  const bob = reaction ? (reaction.kind === 'happy' ? reaction.hop : 0) : frame % 2; // happy hops, sad stands still
   ctx.fillStyle = 'rgba(60, 40, 50, 0.25)';      // shadow
   ctx.fillRect(cx - 5, bottom - 1, 10, 2);
   ctx.drawImage(img, cx - 8, bottom - img.height - bob);
-  const b = bubbleCanvas(mood);
-  if (mood > 0 || frame % 4 < 2) ctx.drawImage(b, cx + 3, bottom - img.height - b.height - 1);
+  const b = bubbleCanvas(reaction ? reaction.kind : mood);
+  if (reaction || mood > 0 || frame % 4 < 2) ctx.drawImage(b, cx + 3, bottom - img.height - b.height - 1 - (reaction ? bob : 0));
 }
