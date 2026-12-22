@@ -271,7 +271,7 @@ function render() {
   makeRoomForRewards();
   scene = buildScene(S.getState(), world);
   RENDER[tab]();
-  pinIsland(true);
+  pinIsland();
   drawIslands();
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   showNewReward();
@@ -708,13 +708,18 @@ setInterval(() => {
 
 // The Today island stays pinned at the top while you scroll, and shrinks a little,
 // so you still see your character and the sprouts while ticking tasks further down.
-function pinIsland(instant = false) {
+// It shrinks step by step with your finger: after ISLAND_SHRINK px of scrolling it is small.
+function pinIsland() {
+  const ISLAND_BIG = 200, ISLAND_SMALL = 110, ISLAND_SHRINK = 120;
   const mark = document.querySelector('.island-sentinel'), card = document.querySelector('.island-preview');
   if (!mark || !card) return;
-  if (instant) card.style.transition = 'none'; // right after a redraw: no grow-and-shrink flash
   const top = parseFloat(getComputedStyle(card).top) || 0;
-  card.classList.toggle('pinned', mark.getBoundingClientRect().top < top);
-  if (instant) { card.offsetHeight; card.style.transition = ''; } // (reading offsetHeight applies it right away)
+  const scrolled = top - mark.getBoundingClientRect().top; // how far past its normal place
+  const p = Math.min(1, Math.max(0, scrolled / ISLAND_SHRINK)); // 0 = big, 1 = small
+  const lost = (ISLAND_BIG - ISLAND_SMALL) * p;
+  card.style.height = (ISLAND_BIG - lost) + 'px';
+  card.style.marginBottom = lost + 'px'; // the space below grows as much: the tasks don't jump
+  card.classList.toggle('pinned', scrolled > 0);
 }
 window.addEventListener('scroll', pinIsland, { passive: true });
 

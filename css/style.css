@@ -95,11 +95,10 @@ h2 small { color: var(--muted); font-size: 13px; font-weight: 500; }
   height: 200px;
   /* pinned at the top while you scroll the tasks (see pinIsland in app.js) */
   position: sticky; top: calc(env(safe-area-inset-top) + 8px); z-index: 5;
-  transition: height .25s ease, margin-bottom .25s ease, box-shadow .25s ease;
+  transition: box-shadow .2s ease;
 }
-/* scrolled down: smaller; the margin keeps the tasks below from jumping (110 + 90 = 200) */
+/* scrolled down: its size follows the scrolling (pinIsland in app.js); this hides tasks passing above it */
 .island-preview.pinned {
-  height: 110px; margin-bottom: 90px;
   box-shadow: 0 -24px 0 4px var(--bg), 0 10px 18px rgba(0, 0, 0, .45); /* hides tasks scrolling past above it */
 }
 .island-big { aspect-ratio: 1; }
