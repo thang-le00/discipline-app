@@ -211,11 +211,17 @@ export function dayScore(day, s = state) {
 
 // Rewards for good days in a row. They are never taken away, but they can get "sleepy".
 export const STREAK_REWARDS = [
-  { id: 'nest',      days: 3,   emoji: '🪺', name: 'Bird nest',   text: 'A little bird moved in after 3 good days in a row.' },
-  { id: 'pond',      days: 7,   emoji: '🐸', name: 'Frog pond',   text: 'A frog found a home after a whole week of good days.' },
-  { id: 'bridge',    days: 14,  emoji: '🌉', name: 'Bridge & tiny island', text: 'Two weeks in a row! A bridge leads to a tiny island with a treasure chest.' },
-  { id: 'waterfall', days: 30,  emoji: '💧', name: 'Waterfall',   text: 'A whole month of good days. Water now falls from the rocks.' },
-  { id: 'dock',      days: 100, emoji: '⚓', name: 'Little dock', text: '100 good days in a row. You built a dock out into the sea.' },
+// "hint" is shown in the journal before you have it; "diary" is its line in the journal's diary.
+  { id: 'nest',      days: 3,   emoji: '🪺', name: 'Bird nest',   text: 'A little bird moved in after 3 good days in a row.',
+    who: 'the little bird', hint: 'A little bird is looking for a quiet place to live.', diary: 'A little bird moved into a nest' },
+  { id: 'pond',      days: 7,   emoji: '🐸', name: 'Frog pond',   text: 'A frog found a home after a whole week of good days.',
+    who: 'the frog', hint: 'Something green loves to jump around in the water.', diary: 'A frog found a home in the new pond' },
+  { id: 'bridge',    days: 14,  emoji: '🌉', name: 'Bridge & tiny island', text: 'Two weeks in a row! A bridge leads to a tiny island with a treasure chest.',
+    who: 'the treasure island', hint: 'There is land just off the coast… if only you could get there.', diary: 'A bridge now leads to a tiny island with a treasure chest' },
+  { id: 'waterfall', days: 30,  emoji: '💧', name: 'Waterfall',   text: 'A whole month of good days. Water now falls from the rocks.',
+    who: 'the waterfall', hint: 'The rocks hold more water than they show.', diary: 'Water started falling from the rocks' },
+  { id: 'dock',      days: 100, emoji: '⚓', name: 'Little dock', text: '100 good days in a row. You built a dock out into the sea.',
+    who: 'the dock', hint: 'One day, the sea will call you.', diary: 'You built a little dock out into the sea' },
 ];
 
 // Good days in a row. Days without daily tasks are skipped (they neither break nor grow it).
@@ -234,27 +240,47 @@ export const ANIMAL_RULES = { WAKE_TASKS: 5, HALF_GONE: 2, MOST_GONE: 7 };
 
 export function streakInfo(s = state, today = todayKey()) {
   let best = 0, run = 0, bad = 0, slump = 0; // slump = longest bad stretch since animals last came back
+  let goodDays = 0;
+  const events = [];   // the island's diary: { day, emoji, text }
+  const note = (day, emoji, text) => events.push({ day, emoji, text });
+  const nameOf = id => STREAK_REWARDS.find(r => r.id === id);
   const unlocked = []; // in order of unlocking: { id, day }
   const sleepy = new Set();
   const newestAwake = () => [...unlocked].reverse().find(u => !sleepy.has(u.id));
 
   const goodDay = day => {
-    run++; bad = 0;
+    run++; bad = 0; goodDays++;
     best = Math.max(best, run);
-    if (run >= 3) { sleepy.clear(); slump = 0; }
-    for (const r of STREAK_REWARDS) if (run >= r.days && !unlocked.some(u => u.id === r.id)) unlocked.push({ id: r.id, day });
+    if (run >= 3) {
+      if (sleepy.size) note(day, '☀️', `3 good days in a row: ${[...sleepy].map(id => nameOf(id).who).join(' and ')} woke up again`);
+      if (slump >= ANIMAL_RULES.HALF_GONE) note(day, '🐾', 'The animals that wandered off came back home');
+      sleepy.clear(); slump = 0;
+    }
+    for (const r of STREAK_REWARDS) {
+      if (run < r.days || unlocked.some(u => u.id === r.id)) continue;
+      unlocked.push({ id: r.id, day });
+      note(day, r.emoji, `${r.diary} (${r.days} good days in a row)`);
+      if (r.id === 'pond') note(day, '📖', 'You found this journal');
+    }
   };
-  const badDay = () => {
-    if (run > 0 && !sleepy.size && newestAwake()) sleepy.add(newestAwake().id);
+  const fallAsleep = (day, why) => {
+    const r = nameOf(newestAwake().id);
+    sleepy.add(r.id);
+    note(day, '💤', `${why}: ${r.who} fell asleep`);
+  };
+  const badDay = day => {
+    if (run > 0 && !sleepy.size && newestAwake()) fallAsleep(day, `The ${run}-day streak ended`);
     run = 0; bad++;
+    if (bad === ANIMAL_RULES.HALF_GONE && slump < bad) note(day, '🐾', 'Half of the animals wandered off');
+    if (bad === ANIMAL_RULES.MOST_GONE && slump < bad) note(day, '🐾', 'More animals wandered off');
     slump = Math.max(slump, bad);
-    if (bad % 7 === 0 && newestAwake()) sleepy.add(newestAwake().id);
+    if (bad % 7 === 0 && newestAwake()) fallAsleep(day, 'A whole week without a good day');
   };
 
   for (let d = s.createdDay; d < today; d = addDays(d, 1)) {
     const sc = dayScore(d, s);
     if (sc === null) continue;
-    if (sc >= GOOD_DAY) goodDay(d); else badDay();
+    if (sc >= GOOD_DAY) goodDay(d); else badDay(d);
   }
   const brokenBefore = bad > 0; // the last finished day was not a good day
   const todayScore = dayScore(today, s);
@@ -270,7 +296,7 @@ export function streakInfo(s = state, today = todayKey()) {
     gone: slump >= ANIMAL_RULES.MOST_GONE ? 2 / 3 : slump >= ANIMAL_RULES.HALF_GONE ? 1 / 2 : 0,  // share wandered off
     tasksToday,
   };
-  return { current: run, best, todayScore, todayGood, rewards, next, animals };
+  return { current: run, best, todayScore, todayGood, rewards, next, animals, events, goodDays };
 }
 
 // Rewards whose "new!" popup was already shown.

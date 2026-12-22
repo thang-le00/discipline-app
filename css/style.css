@@ -273,3 +273,35 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .diff.easy { background: #5ad17a22; color: var(--accent); }
 .diff.medium { background: #6ab7ff22; color: #7dbcff; }
 .diff.hard { background: #ff6b6b22; color: var(--bad); }
+
+/* ---------- journal ---------- */
+.journal-card { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; text-align: left; background: linear-gradient(135deg, #2a2438, var(--card)); }
+.journal-card .j-icon { font-size: 28px; }
+.journal-card div { flex: 1; display: grid; gap: 2px; }
+.journal-card small { color: var(--muted); font-size: 13px; }
+.journal-card .chev { font-size: 26px; color: var(--muted); }
+.journal-card.locked { background: var(--card); opacity: .75; }
+.journal-card.locked .j-icon { filter: grayscale(1); }
+.journal-found { color: var(--gold) !important; }
+
+.journal h3 { margin: 6px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.j-head { display: flex; justify-content: space-between; align-items: center; }
+.j-head h2 { margin: 0; }
+.j-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.j-stat { background: var(--card-2); border-radius: 12px; padding: 10px 4px; display: grid; justify-items: center; gap: 2px; }
+.j-stat b { font-size: 20px; }
+.j-stat span { font-size: 11px; color: var(--muted); text-align: center; }
+.j-rewards, .j-diary { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.j-reward { display: flex; gap: 12px; align-items: center; background: var(--card-2); border-radius: 14px; padding: 10px; }
+.j-reward canvas, .j-mystery { width: 64px; height: 64px; flex: none; border-radius: 12px; image-rendering: pixelated; }
+.j-reward.locked canvas, .j-mystery { background: #1f1f2c; }
+.j-mystery { display: grid; place-items: center; font-size: 26px; font-weight: 700; color: #3a3a52; }
+.j-reward div { display: grid; gap: 2px; }
+.j-reward small { color: var(--muted); font-size: 12px; }
+.j-reward p { margin: 2px 0 0; font-size: 13px; color: #c9c9d6; line-height: 1.35; }
+.j-reward.locked b { color: var(--muted); letter-spacing: .1em; }
+.j-hint { font-style: italic; color: #b7a9e0 !important; }
+.j-diary li { display: grid; grid-template-columns: 52px 22px 1fr; align-items: baseline; font-size: 13px; line-height: 1.35; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.j-diary li:last-child { border-bottom: 0; }
+.j-day { color: var(--muted); font-size: 12px; }
+dialog#sheet { overflow-y: auto; }

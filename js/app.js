@@ -158,11 +158,12 @@ function renderIsland() {
   view.innerHTML = `
     ${header(`${s.categories.length} regions`, 'Your island')}
     <div class="island-big" data-island-tap><canvas class="island-canvas"></canvas><div class="bubble" hidden></div></div>
+    ${journalCard()}
     <ul class="regions">${regions}</ul>
     <div class="card explain">
       <p>🎁 <b>Tap a reward</b> on the island (like the bird nest) to see what it is for.</p>
       <p>✅ <b>Required tasks</b> make their region grow: more land, bigger trees, buildings…</p>
-      <p>🥀 <b>Missing them</b> costs health. The region wilts, weeds and vines take over and the house starts to crack. At 0 health you lose land.</p>
+      <p>🥀 <b>Missing them</b> costs health. The region wilts, weeds take over and your island friend gets sad. At 0 health you lose land.</p>
       <p>💚 Doing your tasks again heals everything.</p>
     </div>`;
 }
@@ -275,6 +276,72 @@ function makeRoomForRewards() {
   }
 }
 
+// ---------- journal ----------
+
+// The journal opens with your first big reward (the frog pond, 7 good days in a row).
+const journalOpen = () => world.streak.rewards.some(r => r.id === 'pond');
+
+function journalCard() {
+  const st = world.streak;
+  if (!journalOpen()) {
+    return `<div class="card journal-card locked"><span class="j-icon">📖</span>
+      <div><b>Journal 🔒</b><small>Opens at your first 7-day streak · ${Math.min(st.best, 7)}/7</small></div></div>`;
+  }
+  return `<button class="card journal-card" data-action="journal"><span class="j-icon">📖</span>
+    <div><b>Island journal</b><small>${st.rewards.length} of ${S.STREAK_REWARDS.length} rewards found · ${diary().length} diary entries</small></div>
+    <span class="chev">›</span></button>`;
+}
+
+// Diary lines, newest first (animal lines only if you have animals).
+function diary() {
+  const hasAnimals = scene.animals.length + scene.gone > 0;
+  return world.streak.events.filter(e => hasAnimals || e.emoji !== '🐾').reverse();
+}
+
+let journalTimer = null;
+function openJournal() {
+  const s = S.getState(), st = world.streak, today = S.todayKey();
+  const found = new Map(st.rewards.map(r => [r.id, r]));
+  const firstLocked = S.STREAK_REWARDS.find(r => !found.has(r.id));
+  const fmt = day => S.parseDay(day).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+  const tasksDone = Object.values(s.log).reduce((a, d) => a + Object.values(d).reduce((x, n) => x + n, 0), 0);
+  const daysOnIsland = Math.round((S.parseDay(today) - S.parseDay(s.createdDay)) / 864e5) + 1;
+  const stat = (n, label) => `<div class="j-stat"><b>${n}</b><span>${label}</span></div>`;
+
+  const rewards = S.STREAK_REWARDS.map(r => {
+    const got = found.get(r.id);
+    if (got) return `<li class="j-reward"><canvas data-reward="${r.id}"></canvas><div>
+      <b>${r.emoji} ${esc(r.name)}</b>
+      <small>${r.days} good days in a row · since ${fmt(got.day)}${got.sleepy ? ' · 💤 asleep' : ''}</small>
+      <p>${esc(r.text)}</p></div></li>`;
+    if (r === firstLocked) return `<li class="j-reward locked"><canvas data-reward="${r.id}" data-silhouette></canvas><div>
+      <b>???</b><small>at ${r.days} good days in a row · ${r.days - st.current} to go</small>
+      <p class="j-hint">“${esc(r.hint)}”</p></div></li>`;
+    return `<li class="j-reward locked"><div class="j-mystery">?</div><div><b>???</b><small>at ${r.days} good days in a row</small></div></li>`;
+  }).join('');
+
+  const lines = diary();
+  sheet.innerHTML = `<div class="sheet-form journal">
+    <div class="j-head"><h2>📖 Island journal</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <div class="j-stats">${stat(st.best, 'best streak')}${stat(st.goodDays, 'good days')}${stat(tasksDone, 'tasks done')}${stat(daysOnIsland, daysOnIsland === 1 ? 'day here' : 'days here')}</div>
+    <h3>Rewards</h3>
+    <ul class="j-rewards">${rewards}</ul>
+    <h3>Diary</h3>
+    ${lines.length ? `<ul class="j-diary">${lines.map(e => `<li><span class="j-day">${fmt(e.day)}</span><span>${e.emoji}</span><span>${esc(e.text)}</span></li>`).join('')}</ul>`
+      : '<p class="empty">Nothing written yet.</p>'}
+  </div>`;
+  const canvases = [...sheet.querySelectorAll('canvas[data-reward]')];
+  const draw = () => {
+    const t = performance.now();
+    for (const c of canvases) drawRewardPreview(c, c.dataset.reward, t, 'silhouette' in c.dataset);
+    journalTimer = requestAnimationFrame(draw);
+  };
+  draw();
+  $('[data-close]', sheet).onclick = () => sheet.close();
+  sheet.addEventListener('close', () => cancelAnimationFrame(journalTimer), { once: true });
+  sheet.showModal();
+}
+
 // ---------- "new reward!" popup ----------
 
 let previewTimer = null;
@@ -288,6 +355,7 @@ function showNewReward() {
     <canvas class="reward-art"></canvas>
     <h2>${r.emoji} ${esc(r.name)}</h2>
     <p>${esc(r.text)}</p>
+    ${r.id === 'pond' ? '<p class="journal-found">📖 You also found your <b>island journal</b>! It is on the Island tab.</p>' : ''}
     ${next ? `<p class="hint">Something new is waiting at ${next.days} good days in a row…</p>` : ''}
     <div class="row">
       <button type="button" class="btn" data-close>Nice!</button>
@@ -481,6 +549,7 @@ const ACTIONS = {
   },
   minus(id) { S.undoTask(S.getState().tasks.find(t => t.id === id)); render(); },
   'new-task': () => openTaskSheet(null),
+  journal: () => openJournal(),
   'edit-task': openTaskSheet,
   'new-cat': () => openCategorySheet(null),
   'edit-cat': openCategorySheet,

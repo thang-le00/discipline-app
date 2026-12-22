@@ -503,14 +503,17 @@ export function updateScene(scene, dt) {
   }
 }
 
-// A small picture of one reward for the "new reward" popup (2x2 tiles, drawn on water + grass).
-export function drawRewardPreview(canvas, id, time) {
-  canvas.width = canvas.height = 2 * T;
+// A small picture of one reward (2x2 tiles, drawn on water + grass), for the popup and the journal.
+// silhouette: only a dark shape, for rewards you haven't found yet.
+export function drawRewardPreview(canvas, id, time, silhouette = false) {
+  if (canvas.width !== 2 * T) canvas.width = canvas.height = 2 * T;
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) drawWater(ctx, x * T, y * T, Math.floor(time / 500) % 4);
+  ctx.clearRect(0, 0, 2 * T, 2 * T);
+  const bg = !silhouette;
+  if (bg) for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) drawWater(ctx, x * T, y * T, Math.floor(time / 500) % 4);
   if (id === 'nest') {
-    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) drawLand(ctx, x * T, y * T, () => true, () => 0, -1);
+    if (bg) for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) drawLand(ctx, x * T, y * T, () => true, () => 0, -1);
     drawSprite(ctx, 'stump', 8, 14);
     drawSprite(ctx, 'parrot', 8, 3, 0, Math.floor(time / 900) % 5 === 0 ? 1 : 0);
     drawSprite(ctx, 'nest', 8, 13);
@@ -519,7 +522,7 @@ export function drawRewardPreview(canvas, id, time) {
     const hop = time % 3000 < 350;
     drawSprite(ctx, hop ? 'frogJump' : 'frog', 8, 6 - (hop ? 3 : 0));
   } else if (id === 'bridge') {
-    for (let x = 0; x < 2; x++) drawLand(ctx, x * T, T, (dx, dy) => dy >= 0, () => 0, -1);
+    if (bg) for (let x = 0; x < 2; x++) drawLand(ctx, x * T, T, (dx, dy) => dy >= 0, () => 0, -1);
     drawSprite(ctx, 'bridgeBottom', 0, 0);
     drawSprite(ctx, 'chest', 16, 12);
     if (time % 1700 < 260) drawSparkle(ctx, 28, 15);
@@ -532,6 +535,12 @@ export function drawRewardPreview(canvas, id, time) {
   } else if (id === 'dock') {
     drawSprite(ctx, 'dockMid', 0, 8);
     drawSprite(ctx, 'dockRight', 16, 8);
+  }
+  if (silhouette) {
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = '#3a3a52';
+    ctx.fillRect(0, 0, 2 * T, 2 * T);
+    ctx.globalCompositeOperation = 'source-over';
   }
 }
 
