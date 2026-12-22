@@ -130,6 +130,7 @@ function renderToday() {
 
   view.innerHTML = `
     ${header(date.toLocaleDateString('en-US', { weekday: 'long' }), date.toLocaleDateString('en-US', { day: 'numeric', month: 'long' }))}
+    <div class="island-sentinel"></div>
     <button class="island-preview" data-go="island" aria-label="Open island"><canvas class="island-canvas"></canvas></button>
     <div class="card progress">
       <div class="streak-row"><span class="streak ${streak.todayGood ? 'lit' : ''}"><span class="flame">🔥</span><b>${streak.current}</b> day streak</span><span class="best">Best ${streak.best}</span></div>
@@ -270,6 +271,7 @@ function render() {
   makeRoomForRewards();
   scene = buildScene(S.getState(), world);
   RENDER[tab]();
+  pinIsland(true);
   drawIslands();
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   showNewReward();
@@ -703,6 +705,18 @@ checkMissed();
 setInterval(() => {
   if (S.todayKey() !== shownDay) { shownDay = S.todayKey(); render(); checkMissed(); }
 }, 30000);
+
+// The Today island stays pinned at the top while you scroll, and shrinks a little,
+// so you still see your character and the sprouts while ticking tasks further down.
+function pinIsland(instant = false) {
+  const mark = document.querySelector('.island-sentinel'), card = document.querySelector('.island-preview');
+  if (!mark || !card) return;
+  if (instant) card.style.transition = 'none'; // right after a redraw: no grow-and-shrink flash
+  const top = parseFloat(getComputedStyle(card).top) || 0;
+  card.classList.toggle('pinned', mark.getBoundingClientRect().top < top);
+  if (instant) { card.offsetHeight; card.style.transition = ''; } // (reading offsetHeight applies it right away)
+}
+window.addEventListener('scroll', pinIsland, { passive: true });
 
 // animation loop: about 12 pictures per second (enough for pixel art, easy on the battery)
 let lastTick = performance.now();
