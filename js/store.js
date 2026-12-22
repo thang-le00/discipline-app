@@ -232,7 +232,10 @@ export const STREAK_REWARDS = [
 // Today only counts once it is good, so an unfinished today never breaks the streak.
 //
 // Rewards: reaching N good days in a row unlocks a reward for good.
-// When a streak breaks, the newest awake reward falls asleep (only if none is asleep yet).
+// The bird and the frog live like the chickens: after a day that wasn't good they start
+// today asleep, and wake up once you finished a few tasks today (ANIMAL_REWARDS: how many).
+// The other rewards (bridge, waterfall, dock) follow the streak:
+// when a streak breaks, the newest awake one stops (only if none is asleep yet).
 // Every 7 bad days without a good day, the next older one falls asleep too.
 // 3 good days in a row wake everything up again.
 //
@@ -241,6 +244,7 @@ export const STREAK_REWARDS = [
 // After 2 bad days in a row half of them wander off, after 7 bad days two thirds.
 // They come back after 3 good days in a row.
 export const ANIMAL_RULES = { WAKE_TASKS: 5, HALF_GONE: 2, MOST_GONE: 7 };
+export const ANIMAL_REWARDS = { nest: 2, pond: 4 }; // tasks today that wake the bird / the frog
 
 export function streakInfo(s = state, today = todayKey()) {
   let best = 0, run = 0, bad = 0, slump = 0; // slump = longest bad stretch since animals last came back
@@ -250,7 +254,7 @@ export function streakInfo(s = state, today = todayKey()) {
   const nameOf = id => STREAK_REWARDS.find(r => r.id === id);
   const unlocked = []; // in order of unlocking: { id, day }
   const sleepy = new Set();
-  const newestAwake = () => [...unlocked].reverse().find(u => !sleepy.has(u.id));
+  const newestAwake = () => [...unlocked].reverse().find(u => !sleepy.has(u.id) && !(u.id in ANIMAL_REWARDS));
 
   const goodDay = day => {
     run++; bad = 0; goodDays++;
@@ -291,10 +295,14 @@ export function streakInfo(s = state, today = todayKey()) {
   const todayGood = todayScore !== null && todayScore >= GOOD_DAY;
   if (todayGood) goodDay(today);
 
-  const rewards = unlocked.map(u => ({ ...STREAK_REWARDS.find(r => r.id === u.id), day: u.day, sleepy: sleepy.has(u.id) }));
+  const tasksToday = Object.values(s.log[today] || {}).reduce((a, n) => a + n, 0);
+  const napping = id => brokenBefore && !todayGood && tasksToday < ANIMAL_REWARDS[id]; // bird / frog still asleep today
+  const rewards = unlocked.map(u => {
+    const nap = u.id in ANIMAL_REWARDS;
+    return { ...STREAK_REWARDS.find(r => r.id === u.id), day: u.day, nap, sleepy: nap ? napping(u.id) : sleepy.has(u.id) };
+  });
   const next = STREAK_REWARDS.find(r => !unlocked.some(u => u.id === r.id)) || null;
 
-  const tasksToday = Object.values(s.log[today] || {}).reduce((a, n) => a + n, 0);
   const animals = {
     awake: !brokenBefore || todayGood ? 1 : Math.min(1, tasksToday / ANIMAL_RULES.WAKE_TASKS), // share awake
     gone: slump >= ANIMAL_RULES.MOST_GONE ? 2 / 3 : slump >= ANIMAL_RULES.HALF_GONE ? 1 / 2 : 0,  // share wandered off
