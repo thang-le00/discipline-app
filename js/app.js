@@ -432,8 +432,9 @@ function openTaskSheet(id) {
       <small class="hint" data-diff-hint></small></div>
     <div class="field"><span>How often</span>${seg('freq', [['daily', 'Every day'], ['weekly', 'X times a week']], t.freq)}</div>
     <label data-weekly>Times per week<input type="number" name="target" min="1" max="14" value="${t.target}"></label>
-    <label>⏱️ Expected time in minutes (optional)<input type="number" name="minutes" min="1" max="600" inputmode="numeric" value="${t.minutes || ''}" placeholder="e.g. 10">
-      <small class="hint">Then you say how long it took. Longer than expected gives a bit less reward.</small></label>
+    <label class="switch-row"><span>⏱️ Does it have an expected time?</span><input type="checkbox" class="switch" name="timed" ${t.minutes ? 'checked' : ''}></label>
+    <label data-minutes>Expected time in minutes<input type="number" name="minutes" min="1" max="600" inputmode="numeric" value="${t.minutes || ''}" placeholder="e.g. 10">
+      <small class="hint">When you tick the task, you say how long it took. Longer than expected gives a bit less reward.</small></label>
     <div class="field" data-group-field><span>Either/or group</span><select name="groupId"></select>
       <input name="groupName" maxlength="24" placeholder="Group name, e.g. Sport" hidden>
       <small class="hint">Tasks in one group count together: their % add up, 100% is enough.</small></div>
@@ -445,7 +446,7 @@ function openTaskSheet(id) {
         id, title: d.title.trim(), categoryId: d.categoryId, kind: d.kind, freq: d.freq, difficulty: d.difficulty,
         target: d.freq === 'weekly' ? Math.max(1, Number(d.target) || 1) : 1,
         coins: Math.max(0, Number(d.coins) || 0), groupId,
-        minutes: Math.max(0, Math.round(Number(d.minutes) || 0)) || null,
+        minutes: d.timed ? Math.max(1, Math.round(Number(d.minutes) || 0)) : null, // switch off = no expected time
       });
     },
     onDelete: id && (() => confirm(`Delete "${t.title}"?`) && (S.deleteTask(id), true)),
@@ -456,6 +457,9 @@ function openTaskSheet(id) {
   const update = () => {
     const kind = form.kind.value, diff = form.difficulty.value;
     $('[data-weekly]', form).hidden = form.freq.value !== 'weekly';
+    // the minutes box only shows (and is needed) when the switch is on
+    $('[data-minutes]', form).hidden = !form.timed.checked;
+    form.minutes.required = form.timed.checked;
     $('[data-hint]', form).textContent = kind === 'required'
       ? 'Grows your island. Missing it makes the region wilt.'
       : 'Only coins, no growth, no punishment.';

@@ -217,7 +217,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .sheet-form h2 { margin: 0 0 4px; }
 .sheet-form label, .field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .sheet-form label[hidden], .sheet-form [hidden] { display: none; }
-.sheet-form input:not([type=radio]), .sheet-form select {
+.sheet-form input:not([type=radio]):not([type=checkbox]), .sheet-form select {
   width: 100%; font-size: 16px; /* 16px stops iPhone from zooming in */
   background: var(--card-2); border: 1px solid var(--line); border-radius: 12px;
   padding: 12px; color: var(--text); font-weight: 400;
@@ -305,3 +305,12 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .j-diary li:last-child { border-bottom: 0; }
 .j-day { color: var(--muted); font-size: 12px; }
 dialog#sheet { overflow-y: auto; }
+
+/* yes/no switch (like on the iPhone) */
+.sheet-form .switch-row { display: flex; color: var(--text); font-size: 15px; align-items: center; justify-content: space-between; gap: 12px; }
+.switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 51px; height: 31px; margin: 0;
+  border-radius: 16px; background: var(--card-2); border: 1px solid var(--line); cursor: pointer; transition: background .2s; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 25px; height: 25px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); transition: transform .2s; }
+.switch:checked { background: var(--accent); border-color: var(--accent); }
+.switch:checked::after { transform: translateX(20px); }
