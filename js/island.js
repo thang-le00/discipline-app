@@ -205,7 +205,14 @@ function layout(categories, world) {
     }
     if (!spot) continue;
     spot.landmark = c.theme;
-    landmarks.push({ x: spot.x, y: spot.y, theme: c.theme, category: c, sleepy: healthStatus(r.health).tier > 0, day: r.landmarkDay, visit });
+    const lm = { x: spot.x, y: spot.y, theme: c.theme, category: c, sleepy: healthStatus(r.health).tier > 0, day: r.landmarkDay, visit };
+    if (c.theme === 'lake') {
+      // the fish jumps back and forth between its tile and a water tile right next to it (sideways if possible)
+      const water = n => n && free(n) && !n.land && (n.pond || !n.rewardWater);
+      const next = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => grid[spot.y + dy]?.[spot.x + dx]).find(water);
+      if (next) { next.landmark = c.theme; lm.to = { x: next.x, y: next.y }; }
+    }
+    landmarks.push(lm);
     // keep the tiles around it free (tall trees there would hide it); the raccoon and the horse get a whole clearing
     const around = c.theme === 'forest' || c.theme === 'village' ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[0, -1], [0, 1]];
     for (const [dx, dy] of around) {
@@ -571,8 +578,6 @@ function addLandmark(lm, objects, hotspots, blocked) {
       }
     });
   } else if (theme === 'village') {
-    // a little paddock: a fence along the top of its clearing
-    for (let i = -1; i <= 1; i++) add((y - 1) * T + 15, ctx => drawSprite(ctx, 'fence', px + i * T, py - T));
     tap(-22, -10, 3 * T + 12, T + 18);
     add(py + 15, (ctx, time) => {
       if (sleepy) { drawSprite(ctx, 'horseSleep', px - 4, py); drawZzz(ctx, px + 14, py - 4, time); return; }
@@ -588,22 +593,29 @@ function addLandmark(lm, objects, hotspots, blocked) {
       ctx.restore();
     });
   } else if (theme === 'lake') {
-    tap(0, -12, T, T + 12);
-    add(py + 10, (ctx, time) => {
+    const spots = [{ x: px, y: py }, lm.to ? { x: lm.to.x * T, y: lm.to.y * T } : { x: px, y: py }];
+    const x0 = Math.min(spots[0].x, spots[1].x), y0 = Math.min(spots[0].y, spots[1].y);
+    tap(x0 - px, y0 - py - 12, Math.abs(spots[1].x - spots[0].x) + T, Math.abs(spots[1].y - spots[0].y) + T + 12);
+    const ring = (ctx, p, alpha) => {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(p.x + 5, p.y + 11, 6, 1);
+      ctx.fillRect(p.x + 3, p.y + 10, 2, 1); ctx.fillRect(p.x + 11, p.y + 10, 2, 1);
+      ctx.globalAlpha = 1;
+    };
+    add(Math.max(spots[0].y, spots[1].y) + 10, (ctx, time) => {
       if (sleepy) { drawZzz(ctx, px + 6, py + 2, time); return; }
-      const into = (time + x * 977) % FISH_EVERY;
+      const shifted = time + x * 977;
+      const round = Math.floor(shifted / FISH_EVERY), into = shifted % FISH_EVERY;
+      const from = spots[round % 2], to = spots[(round + 1) % 2];
       if (into < FISH_JUMP) {
         const t = into / FISH_JUMP;
-        drawSprite(ctx, t < 0.5 ? 'fishUp' : 'fish', px, py - 2 - Math.sin(t * Math.PI) * 12, 0, 0, t >= 0.5);
-      }
-      // little rings on the water where it lives
-      const ring = into < FISH_JUMP + 600 ? 1 : (time % 2400 < 1200 ? 0.5 : 0);
-      if (ring) {
-        ctx.globalAlpha = ring;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(px + 5, py + 11, 6, 1);
-        ctx.fillRect(px + 3, py + 10, 2, 1); ctx.fillRect(px + 11, py + 10, 2, 1);
-        ctx.globalAlpha = 1;
+        const fx = from.x + (to.x - from.x) * t, fy = from.y + (to.y - from.y) * t - 2 - Math.sin(t * Math.PI) * 12;
+        drawSprite(ctx, 'fish', fx, fy, 0, 0, to.x > from.x); // the picture looks left: flip it when leaping right
+        ring(ctx, from, 1 - t);                     // splash where it jumped out
+      } else {
+        // rings where it landed, then now and then while it swims there
+        ring(ctx, to, into < FISH_JUMP + 600 ? 1 : (time % 2400 < 1200 ? 0.5 : 0));
       }
     });
   } else if (theme === 'mountain') {

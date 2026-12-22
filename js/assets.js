@@ -98,8 +98,7 @@ export const SPR = {
   raccoonSleep: { sheet: 'raccoonSleep', x: 0, y: 0, w: 16, h: 16 },
   horse:        { sheet: 'horse', x: 0, y: 0, w: 23, h: 16, frames: 2 },
   horseSleep:   { sheet: 'horseSleep', x: 0, y: 0, w: 23, h: 16 },
-  fish:         { sheet: 'fish', x: 0, y: 0, w: 16, h: 16 },   // from the side
-  fishUp:       { sheet: 'fish', x: 16, y: 0, w: 16, h: 16 },  // jumping straight up
+  fish:         { sheet: 'fish', x: 0, y: 0, w: 16, h: 16 },   // from the side, looking left
   flag:         { sheet: 'flag', x: 0, y: 0, w: 16, h: 16, frames: 4 },
   mill:         { sheet: 'mill', x: 0, y: 0, w: 34, h: 36, frames: 3 },
   hive:         { sheet: 'hive', x: 0, y: 0, w: 12, h: 14 },
