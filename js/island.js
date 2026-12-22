@@ -9,7 +9,7 @@
 // buildScene() prepares everything once (after a task is ticked, etc.).
 // drawScene() is called ~12 times per second and only draws what moves.
 
-import { SPR, drawSprite, drawWater, drawLand, drawDirt } from './assets.js';
+import { SPR, drawSprite, drawWater, drawLand } from './assets.js';
 import { drawCharacter } from './characters.js';
 import { healthStatus, CATALOG, LANDMARKS, LANDMARK_GROWTH } from './store.js';
 
@@ -109,12 +109,7 @@ function layout(categories, world) {
         t.dry = dryness(r.health);
         // a grown lake becomes water inside the island (newest tiles stay as shore)
         if (c.theme === 'lake' && t.stage >= 2 && t.land && t.dist > 2.2 && k < unlocked - 6) t.pondCandidate = true;
-        if (c.theme === 'farm' && t.stage >= 1 && t.land) t.field = true;
       });
-  }
-  // fields stay away from the coast, so the shore keeps its grass edge
-  for (const row of grid) for (const t of row) {
-    if (t.field && ![-1, 0, 1].every(dy => [-1, 0, 1].every(dx => grid[t.y + dy]?.[t.x + dx]?.land))) t.field = false;
   }
   // the frog pond (streak reward): one water tile with land all around it
   if (hasReward(world, 'pond')) {
@@ -178,7 +173,7 @@ function layout(categories, world) {
     }
   }
 
-  // landmarks: only the one visiting right now (see store.js), on the first fitting tile of its region
+  // landmarks: only the ones visiting right now (see store.js), on the first fitting tile of their region
   const landmarks = [];
   const reserved = new Set();
   for (const p of Object.values(REWARD_SPOTS)) for (let oy = -1; oy <= 2; oy++) for (let i = -1; i <= p.w; i++) reserved.add(`${p.x + i},${p.y + oy}`);
@@ -187,7 +182,8 @@ function layout(categories, world) {
   const openSea = t => free(t) && !t.land && !t.pond && [-1, 0, 1].every(dx => { const n = grid[t.y][t.x + dx]; return n && !n.rewardWater; });
   for (const c of categories) {
     const r = world.regions[c.id];
-    if (world.visit?.categoryId !== c.id) continue;
+    const visit = (world.visits || []).find(v => v.categoryId === c.id);
+    if (!visit) continue;
     if (!LANDMARKS[c.theme] || !r || r.growth < LANDMARK_GROWTH - 1e-9) continue;
     const tiles = order.get(c.id).filter(t => t.land && t.dist >= 2.5);
     let spot = null;
@@ -209,7 +205,7 @@ function layout(categories, world) {
     }
     if (!spot) continue;
     spot.landmark = c.theme;
-    landmarks.push({ x: spot.x, y: spot.y, theme: c.theme, category: c, sleepy: healthStatus(r.health).tier > 0, day: r.landmarkDay, visit: world.visit });
+    landmarks.push({ x: spot.x, y: spot.y, theme: c.theme, category: c, sleepy: healthStatus(r.health).tier > 0, day: r.landmarkDay, visit });
     // keep the tiles around it free (tall trees there would hide it); the raccoon gets a whole clearing
     const around = c.theme === 'forest' ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[0, -1], [0, 1]];
     for (const [dx, dy] of around) {
@@ -253,7 +249,6 @@ function layout(categories, world) {
 function regionSprite(t) {
   const theme = t.region?.theme;
   if (!theme || !t.stage || hash(t.x, t.y, 3) >= DENSITY[theme]) return null;
-  if (theme === 'farm' && !t.field) return null; // crops only grow on the soil
   let name = pick(STAGES[theme][t.stage - 1], hash(t.x, t.y, 7));
   if (t.tier === 2 && theme === 'forest' && t.stage >= 3 && hash(t.x, t.y, 8) < 0.5) name = 'stump'; // neglect kills trees
   if (theme === 'village' && t.stage === 4 && hash(t.x, t.y, 9) < 0.12) name = 'coop';
@@ -322,12 +317,14 @@ export function buildScene(state, world) {
     if (!t.land) continue;
     const variant = hash(x, y, 11) < 0.3 ? Math.floor(hash(x, y, 12) * 9) : -1; // some grass with details
     drawLand(g, x * T, y * T, (dx, dy) => !!at(x + dx, y + dy)?.land, dryAt(x, y), variant > 5 ? variant + 3 : variant);
-    if (t.field) drawDirt(g, x * T, y * T, (dx, dy) => !!at(x + dx, y + dy)?.field, dryAt(x, y));
   }
   if (extras.bridge) {
     const { x, y } = extras.bridge;
-    drawSprite(g, 'bridgeTop', x * T, y * T);
-    drawSprite(g, 'bridgeBottom', x * T, (y + 1) * T);
+    // a little longer than its 2 water tiles, so both ends rest on the grass (planks repeat every 4 px)
+    drawSprite(g, 'bridgeTop', x * T, y * T - 8);
+    drawSprite(g, 'bridgeMid', x * T, y * T + 4);
+    drawSprite(g, 'bridgeMid', x * T, y * T + 8);
+    drawSprite(g, 'bridgeBottom', x * T, (y + 1) * T + 8);
   }
   if (extras.dock) {
     // planks all the way, posts only at the end out in the sea; nudged onto the shore so it touches the land
@@ -407,7 +404,7 @@ export function buildScene(state, world) {
     if (!t.land) continue;
     let name = regionSprite(t);
     // neglected land gets weeds
-    if (!name && t.tier > 0 && !t.field && hash(x, y, 4) < (t.tier === 1 ? 0.3 : 0.55)) name = hash(x, y, 5) < 0.5 ? 'tuft' : 'tuft2';
+    if (!name && t.tier > 0 && hash(x, y, 4) < (t.tier === 1 ? 0.3 : 0.55)) name = hash(x, y, 5) < 0.5 ? 'tuft' : 'tuft2';
     if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
   }
 

@@ -313,37 +313,52 @@ export function completeTask(task) {
   if (task.freq === 'daily' ? doneOn(task.id, day) : weekCount(state, task.id, day) >= task.target) return false;
   setDone(task.id, day, doneOn(task.id, day) + 1);
   state.coins += task.coins;
-  if (task.freq === 'daily' && task.kind === 'required') startVisit(day);
+  if (task.kind === 'required') checkVisits(task, day);
   save();
   return true;
 }
 
 // ---------- landmark visits ----------
-// Once all of today's required daily tasks are done, one unlocked landmark comes to visit
-// for 12 hours. Each time it is the one that has been away the longest, so they take turns.
+// An unlocked landmark comes to visit for 12 hours when
+//  - all of today's required daily tasks are done (once a day), or
+//  - a weekly task (or weekly either/or group) reaches its goal for the week (once a week each).
+// So several can visit at the same time. Each time it is the one that has been away the
+// longest (and isn't already here), so they take turns.
 export const VISIT_HOURS = 12;
+const VISIT_MS = VISIT_HOURS * 36e5;
 
 export function unlockedLandmarks(s = state, world = computeWorld(s)) {
   return s.categories.filter(c => LANDMARKS[c.theme] && world.regions[c.id]?.landmarkDay);
 }
 
-function startVisit(day) {
-  const units = dailyUnits(day);
-  if (!units.length || !units.every(u => u.done)) return;
-  if (state.visits.some(v => v.day === day)) return; // one visit per day
-  const pool = unlockedLandmarks();
+function checkVisits(task, day) {
+  if (task.freq === 'daily') {
+    const units = dailyUnits(day);
+    if (units.length && units.every(u => u.done)) startVisit(day, `day:${day}`);
+    return;
+  }
+  const g = groupFor(state, task);
+  if (g) { if (groupProgress(state, g, day).sum >= 1) startVisit(day, `week:${g.id}:${weekStart(day)}`); }
+  else if (weekCount(state, task.id, day) >= task.target) startVisit(day, `week:${task.id}:${weekStart(day)}`);
+}
+
+function startVisit(day, source) {
+  const now = Date.now();
+  // one visit per reason (older saves have no source: those were daily visits)
+  if (state.visits.some(v => (v.source || `day:${v.day}`) === source)) return;
+  const here = new Set(currentVisits(now).map(v => v.categoryId));
+  const pool = unlockedLandmarks().filter(c => !here.has(c.id));
   if (!pool.length) return;
   const lastSeen = c => Math.max(-1, ...state.visits.filter(v => v.categoryId === c.id).map(v => v.at));
   const next = pool.reduce((a, b) => lastSeen(b) < lastSeen(a) ? b : a);
-  state.visits.push({ day, at: Date.now(), categoryId: next.id });
+  state.visits.push({ day, at: now, categoryId: next.id, source });
 }
 
-// The landmark visiting right now (or null): { categoryId, at, until, count }.
-export function currentVisit(now = Date.now(), s = state) {
-  const v = s.visits[s.visits.length - 1];
-  if (!v || now - v.at >= VISIT_HOURS * 36e5) return null;
-  if (!s.categories.some(c => c.id === v.categoryId)) return null;
-  return { ...v, until: v.at + VISIT_HOURS * 36e5, count: s.visits.filter(x => x.categoryId === v.categoryId).length };
+// The landmarks visiting right now: [{ categoryId, at, until, count, source }].
+export function currentVisits(now = Date.now(), s = state) {
+  return s.visits
+    .filter(v => now - v.at < VISIT_MS && now >= v.at && s.categories.some(c => c.id === v.categoryId))
+    .map(v => ({ ...v, until: v.at + VISIT_MS, count: s.visits.filter(x => x.categoryId === v.categoryId && x.at <= v.at).length }));
 }
 
 // Undo one completion from today.

@@ -11,7 +11,6 @@ const FILES = {
   water:   'assets/sprout/water.png',
   nature:  'assets/sprout/nature.png',
   plants:  'assets/sprout/plants.png',
-  dirt:    'assets/sprout/dirt.png',
   fences:  'assets/sprout/fences.png',
   coop:    'assets/sprout/coop.png',
   chicken: 'assets/sprout/chicken.png',
@@ -32,7 +31,7 @@ const FILES = {
 };
 
 // Only these sheets wilt (animals, fences, water don't).
-const TINTABLE = new Set(['grass', 'nature', 'plants', 'dirt', 'ninja']);
+const TINTABLE = new Set(['grass', 'nature', 'plants', 'ninja']);
 
 export const SPR = {
   // Sprout Lands nature
@@ -186,7 +185,8 @@ function recolour(image, map) {
   const p = data.data;
   for (let i = 0; i < p.length; i += 4) {
     const to = map[`${p[i]},${p[i + 1]},${p[i + 2]}`];
-    if (to) [p[i], p[i + 1], p[i + 2]] = to;
+    if (to === null) p[i + 3] = 0;               // null = erase this colour
+    else if (to) [p[i], p[i + 1], p[i + 2]] = to;
   }
   ctx.putImageData(data, 0, 0);
   return c;
@@ -236,6 +236,7 @@ export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) =
   let im = await loadImage(src);
   if (NO_OUTLINE[name]) im = removeWhiteOutline(im, NO_OUTLINE[name]);
   if (name.startsWith('wf')) im = recolour(im, WATERFALL_COLOURS);
+  if (name === 'plants') im = recolour(im, { '220,185,138': null }); // crops grow straight on the grass: no soil mound
   sheets[name] = TINTABLE.has(name) ? [im, tint(im, 1), tint(im, 2)] : [im, im, im];
 })).then(() => {
   const nest = pixelSheet(NEST, { o: '#3b2418', b: '#7a4a2a', l: '#b07a45' });
@@ -339,16 +340,5 @@ export function drawLand(ctx, x, y, land, dry, variant) {
       }
     }
     blit(ctx, 'grass', sx, sy, 8, 8, x + ox, y + oy, dry(dx, dy));
-  }
-}
-
-// A tilled field. Like the grass, each 8x8 quarter looks at its neighbours: where the field
-// ends, it takes a piece of the rounded dirt patch in dirt.png (soft edge, a little grass shows).
-const DIRT_X = { [-1]: 25, 0: 36, 1: 47 }; // left edge / middle / right edge of that patch
-const DIRT_Y = { [-1]: 57, 0: 68, 1: 79 }; // top edge / middle / bottom edge
-export function drawDirt(ctx, x, y, field, dry) {
-  for (const [ox, oy, dx, dy] of QUARTERS) {
-    const sx = DIRT_X[field(dx, 0) ? 0 : dx], sy = DIRT_Y[field(0, dy) ? 0 : dy];
-    blit(ctx, 'dirt', sx, sy, 8, 8, x + ox, y + oy, dry(dx, dy));
   }
 }

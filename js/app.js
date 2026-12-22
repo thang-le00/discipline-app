@@ -163,7 +163,7 @@ function renderIsland() {
     <div class="card explain">
       <p>🎁 <b>Tap a reward or landmark</b> on the island (like the bird nest) to see what it is.</p>
       <p>✅ <b>Required tasks</b> make their region grow: more land, bigger trees, buildings…</p>
-      <p>🦝 <b>Big regions</b> unlock a landmark. When all your daily tasks are done, one of them visits for 12 hours, a different one each time.</p>
+      <p>🦝 <b>Big regions</b> unlock a landmark. When all your daily tasks are done, or a weekly task reaches its goal, one of them visits for 12 hours, a different one each time.</p>
       <p>🥀 <b>Missing them</b> costs health. The region wilts, weeds take over and your island friend gets sad. At 0 health you lose land.</p>
       <p>💚 Doing your tasks again heals everything.</p>
     </div>`;
@@ -257,10 +257,10 @@ let visitTimer = null;
 function render() {
   world = S.computeWorld();
   world.streak = S.streakInfo();
-  world.visit = S.currentVisit();
-  // when the visitor's 12 hours are over, draw the island again without it
+  world.visits = S.currentVisits();
+  // when a visitor's 12 hours are over, draw the island again without it
   clearTimeout(visitTimer);
-  if (world.visit) visitTimer = setTimeout(render, Math.min(world.visit.until - Date.now() + 500, 2 ** 31 - 1));
+  if (world.visits.length) visitTimer = setTimeout(render, Math.min(...world.visits.map(v => v.until)) - Date.now() + 500);
   makeRoomForRewards();
   scene = buildScene(S.getState(), world);
   RENDER[tab]();
@@ -545,14 +545,14 @@ const ACTIONS = {
   toggle(id) {
     const t = S.getState().tasks.find(t => t.id === id);
     if (S.doneOn(id, S.todayKey())) { S.undoTask(t); render(); return; }
-    const wasGood = S.streakInfo().todayGood, visit = S.currentVisit();
+    const wasGood = S.streakInfo().todayGood, visits = S.getState().visits.length;
     S.completeTask(t);
-    celebrate(t, wasGood, visit);
+    celebrate(t, wasGood, visits);
   },
   plus(id) {
     const t = S.getState().tasks.find(t => t.id === id);
-    const wasGood = S.streakInfo().todayGood, visit = S.currentVisit();
-    if (S.completeTask(t)) celebrate(t, wasGood, visit);
+    const wasGood = S.streakInfo().todayGood, visits = S.getState().visits.length;
+    if (S.completeTask(t)) celebrate(t, wasGood, visits);
     else toast('Weekly goal already reached 💪');
   },
   minus(id) { S.undoTask(S.getState().tasks.find(t => t.id === id)); render(); },
@@ -580,16 +580,17 @@ const ACTIONS = {
   },
 };
 
-function celebrate(t, wasGood, visitBefore) {
+function celebrate(t, wasGood, visitsBefore) {
   const day = S.todayKey();
   render();
   const cat = S.category(t.categoryId);
   if (t.kind === 'bonus') return toast(`+${t.coins} 🪙 bonus!`);
-  const visit = S.currentVisit();
-  if (visit && visit.at !== visitBefore?.at) {
+  const visit = S.getState().visits[visitsBefore]; // a new visitor came
+  if (visit) {
     const c = S.category(visit.categoryId), L = S.LANDMARKS[c.theme];
     if (S.streakInfo().todayGood && !wasGood) $('.streak')?.classList.add('pop');
-    return toast(`All daily tasks done! ${L.emoji} ${L.visit} (12 hours)`);
+    const why = visit.source.startsWith('day:') ? 'All daily tasks done!' : `Weekly goal reached: ${S.groupFor(S.getState(), t)?.name || t.title}!`;
+    return toast(`${why} ${L.emoji} ${L.visit} (12 hours)`);
   }
   const st = S.streakInfo();
   if (st.todayGood && !wasGood) {
@@ -676,7 +677,7 @@ requestAnimationFrame(tick);
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && S.todayKey() !== shownDay) { shownDay = S.todayKey(); render(); checkMissed(); }
-  else if (!document.hidden && world?.visit && Date.now() >= world.visit.until) render(); // the visitor has left
+  else if (!document.hidden && world?.visits?.some(v => Date.now() >= v.until)) render(); // a visitor has left
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

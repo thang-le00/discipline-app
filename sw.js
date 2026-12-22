@@ -2,12 +2,12 @@
 // without internet. It always tries the internet first, so updates you push
 // to GitHub show up right away; the saved copy is only the fallback.
 
-const CACHE = 'discipline-v6';
+const CACHE = 'discipline-v7';
 const FILES = [
   './', 'index.html', 'css/style.css',
   'js/app.js', 'js/store.js', 'js/island.js', 'js/assets.js', 'js/characters.js',
   'assets/sprout/grass.png', 'assets/sprout/water.png', 'assets/sprout/nature.png', 'assets/sprout/plants.png',
-  'assets/sprout/dirt.png', 'assets/sprout/fences.png', 'assets/sprout/coop.png', 'assets/sprout/chicken.png',
+  'assets/sprout/fences.png', 'assets/sprout/coop.png', 'assets/sprout/chicken.png',
   'assets/sprout/cow.png', 'assets/sprout/chest.png', 'assets/ninja/nature.png', 'assets/ninja/frog.png', 'assets/ninja/parrot.png', 'assets/sprout/bridge.png',
   'assets/ninja/waterfall-top.png', 'assets/ninja/waterfall-middle.png', 'assets/ninja/waterfall-bottom.png',
   'assets/ninja/raccoon.png', 'assets/ninja/horse.png', 'assets/ninja/fish.png', 'assets/ninja/flag.png', 'assets/ninja/watermill.png',
