@@ -342,12 +342,13 @@ export function drawLand(ctx, x, y, land, dry, variant) {
   }
 }
 
-// A tilled field. Edges facing non-field tiles get a darker rim.
+// A tilled field. Like the grass, each 8x8 quarter looks at its neighbours: where the field
+// ends, it takes a piece of the rounded dirt patch in dirt.png (soft edge, a little grass shows).
+const DIRT_X = { [-1]: 25, 0: 36, 1: 47 }; // left edge / middle / right edge of that patch
+const DIRT_Y = { [-1]: 57, 0: 68, 1: 79 }; // top edge / middle / bottom edge
 export function drawDirt(ctx, x, y, field, dry) {
-  for (const [ox, oy, dx, dy] of QUARTERS) blit(ctx, 'dirt', ox, oy, 8, 8, x + ox, y + oy, dry(dx, dy));
-  ctx.fillStyle = 'rgba(120, 80, 50, 0.45)';
-  if (!field(0, -1)) ctx.fillRect(x, y, 16, 1);
-  if (!field(0, 1)) ctx.fillRect(x, y + 15, 16, 1);
-  if (!field(-1, 0)) ctx.fillRect(x, y, 1, 16);
-  if (!field(1, 0)) ctx.fillRect(x + 15, y, 1, 16);
+  for (const [ox, oy, dx, dy] of QUARTERS) {
+    const sx = DIRT_X[field(dx, 0) ? 0 : dx], sy = DIRT_Y[field(0, dy) ? 0 : dy];
+    blit(ctx, 'dirt', sx, sy, 8, 8, x + ox, y + oy, dry(dx, dy));
+  }
 }

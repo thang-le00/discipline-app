@@ -112,6 +112,10 @@ function layout(categories, world) {
         if (c.theme === 'farm' && t.stage >= 1 && t.land) t.field = true;
       });
   }
+  // fields stay away from the coast, so the shore keeps its grass edge
+  for (const row of grid) for (const t of row) {
+    if (t.field && ![-1, 0, 1].every(dy => [-1, 0, 1].every(dx => grid[t.y + dy]?.[t.x + dx]?.land))) t.field = false;
+  }
   // the frog pond (streak reward): one water tile with land all around it
   if (hasReward(world, 'pond')) {
     const p = REWARD_SPOTS.pond;
@@ -248,6 +252,7 @@ function layout(categories, world) {
 function regionSprite(t) {
   const theme = t.region?.theme;
   if (!theme || !t.stage || hash(t.x, t.y, 3) >= DENSITY[theme]) return null;
+  if (theme === 'farm' && !t.field) return null; // crops only grow on the soil
   let name = pick(STAGES[theme][t.stage - 1], hash(t.x, t.y, 7));
   if (t.tier === 2 && theme === 'forest' && t.stage >= 3 && hash(t.x, t.y, 8) < 0.5) name = 'stump'; // neglect kills trees
   if (theme === 'village' && t.stage === 4 && hash(t.x, t.y, 9) < 0.12) name = 'coop';
