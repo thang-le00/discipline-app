@@ -85,7 +85,8 @@ function streakHint(streak) {
   const sleepy = streak.rewards.filter(r => r.sleepy);
   if (sleepy.length) {
     const names = sleepy.map(r => `${r.emoji} ${r.name}`).join(' & ');
-    lines.push(`💤 ${esc(names)} ${sleepy.length > 1 ? 'are' : 'is'} asleep. ${daysLeft} more good day${daysLeft > 1 ? 's' : ''} in a row wake${daysLeft > 1 ? '' : 's'} ${sleepy.length > 1 ? 'them' : 'it'} up.`);
+    const still = sleepy.every(r => r.still); // a waterfall or chest doesn't sleep, it stops
+    lines.push(`${still ? '⏸️' : '💤'} ${esc(names)} ${sleepy.length > 1 ? 'are' : 'is'} ${still ? 'stopped' : 'asleep'}. ${daysLeft} more good day${daysLeft > 1 ? 's' : ''} in a row bring${daysLeft > 1 ? '' : 's'} ${sleepy.length > 1 ? 'them' : 'it'} back.`);
   } else if (streak.next && !lines.length) {
     const left = streak.next.days - streak.current;
     lines.push(`🎁 Next surprise in ${plural(left, 'good day')}`);
@@ -320,7 +321,7 @@ function openJournal() {
     const got = found.get(r.id);
     if (got) return `<li class="j-reward"><canvas data-reward="${r.id}"></canvas><div>
       <b>${r.emoji} ${esc(r.name)}</b>
-      <small>${r.days} good days in a row · since ${fmt(got.day)}${got.sleepy ? ' · 💤 asleep' : ''}</small>
+      <small>${r.days} good days in a row · since ${fmt(got.day)}${got.sleepy ? (r.still ? ' · ⏸️ stopped' : ' · 💤 asleep') : ''}</small>
       <p>${esc(r.text)}</p></div></li>`;
     if (r === firstLocked) return `<li class="j-reward locked"><canvas data-reward="${r.id}" data-silhouette></canvas><div>
       <b>???</b><small>at ${r.days} good days in a row · ${r.days - st.current} to go</small>
@@ -620,10 +621,10 @@ function islandTap(e, wrap) {
     ? `<b>${r.emoji} ${esc(r.name)}</b>
       <span>From ${esc(r.category)} · unlocked ${since}</span>
       <span>Visit no. ${r.count} · here until ${new Date(r.until).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>
-      ${r.sleepy ? `<span>💤 Resting while ${esc(r.category)} wilts. Do its tasks to wake it up.</span>` : ''}`
+      ${r.sleepy ? `<span>${r.still ? '⏸️ Stopped' : '💤 Asleep'} while ${esc(r.category)} wilts. Do its tasks to bring it back.</span>` : ''}`
     : `<b>${r.emoji} ${esc(r.name)}</b>
       <span>For ${r.days} good days in a row · since ${since}</span>
-      ${r.sleepy ? '<span>💤 Asleep. 3 good days in a row wake it up.</span>' : ''}`;
+      ${r.sleepy ? (r.still ? '<span>⏸️ Stopped for now. 3 good days in a row bring it back.</span>' : '<span>💤 Asleep. 3 good days in a row wake it up.</span>') : ''}`;
   bubble.hidden = false;
   // place it above the tap, but keep it inside the picture
   const wr = wrap.getBoundingClientRect();

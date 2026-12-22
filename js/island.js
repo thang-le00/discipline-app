@@ -462,7 +462,7 @@ export function buildScene(state, world) {
     objects.push({ sort: y * T + 15, draw: (ctx, time) => {
       const px = x * T, py = y * T;
       drawSprite(ctx, 'boulder', px - 8, py - 22);
-      if (falls.sleepy) { drawZzz(ctx, px + 12, py - 20, time); return; } // asleep: the water stops
+      if (falls.sleepy) return; // stopped: no water falls (rocks don't sleep, so no zzz)
       const f = Math.floor(time / 110);
       drawSprite(ctx, 'wfTop', px, py - 6, 0, f);
       drawSprite(ctx, 'wfMid', px, py + 6, 0, f);
@@ -480,8 +480,7 @@ export function buildScene(state, world) {
     objects.push({ sort: (y + 2) * T + 15, draw: (ctx, time) => {
       const px = (x + 1) * T, py = (y + 2) * T;
       drawSprite(ctx, 'chest', px, py);
-      if (bridge.sleepy) drawZzz(ctx, px + 11, py - 6, time);
-      else if (time % 1700 < 260) drawSparkle(ctx, px + 12, py + 3);
+      if (!bridge.sleepy && time % 1700 < 260) drawSparkle(ctx, px + 12, py + 3); // stopped: no more sparkle
     } });
   }
   if (extras.dock) {
@@ -490,8 +489,6 @@ export function buildScene(state, world) {
     const x0 = Math.min(...tiles.map(t => t.x)), y0 = Math.min(...tiles.map(t => t.y));
     const x1 = Math.max(...tiles.map(t => t.x)), y1 = Math.max(...tiles.map(t => t.y));
     hotspots.push({ reward: dock, x: x0 * T, y: y0 * T - 4, w: (x1 - x0 + 1) * T, h: (y1 - y0 + 1) * T + 4 });
-    const tip = tiles[2]; // the end out in the sea
-    if (dock.sleepy) objects.push({ sort: tip.y * T + 15, draw: (ctx, time) => drawZzz(ctx, tip.x * T + 8, tip.y * T - 6, time) });
   }
 
   for (const lm of extras.landmarks) addLandmark(lm, objects, hotspots, blocked);
@@ -531,12 +528,12 @@ function addLandmark(lm, objects, hotspots, blocked) {
   if (theme !== 'lake' && theme !== 'farm') blocked.add(`${x},${y}`);
 
   if (theme === 'forest') {
-    tap(0, -10, T, T + 10);
+    tap(-22, -10, T + 44, T + 10); // it walks around next to its log
     add(py + 15, (ctx, time) => {
       drawSprite(ctx, 'log', px, py + 2);
       if (sleepy) { drawSprite(ctx, 'raccoonSleep', px, py - 4); drawZzz(ctx, px + 13, py - 6, time); return; }
-      const look = Math.floor(time / 3000) % 3 === 2;       // now and then it looks the other way
-      drawSprite(ctx, 'raccoon', px, py - 4, 0, Math.floor(time / 600) % 4 === 3 ? 1 : 0, look);
+      const r = raccoonPose(time + x * 977);
+      drawSprite(ctx, 'raccoon', px + r.x, py + r.y, 0, r.frame, r.flip);
     });
   } else if (theme === 'garden') {
     tap(0, -8, T, T + 8);
@@ -605,6 +602,31 @@ function addLandmark(lm, objects, hotspots, blocked) {
       drawSprite(ctx, 'flag', px + 1, py - 11, 0, sleepy ? 0 : Math.floor(time / 160)); // hangs still while wilting
     });
   }
+}
+
+// The raccoon sits on its log, jumps down (left or right, taking turns), walks around
+// for a few seconds and jumps back up. Returns its offset from the log tile, frame and facing.
+const RACCOON = { CYCLE: 15000, DOWN: 7000, JUMP: 450, WALK: 5000 };
+function raccoonPose(time) {
+  const { CYCLE, DOWN, JUMP, WALK } = RACCOON;
+  const t = time % CYCLE, dir = Math.floor(time / CYCLE) % 2 ? 1 : -1;
+  const seat = { x: 0, y: -4 };
+  const ground = u => ({ x: dir * (16 + 4 * Math.sin(u * Math.PI * 2 - Math.PI / 2)), y: 3 + Math.round(Math.sin(u * Math.PI * 4)) });
+  const jump = (from, to, u) => ({ x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u - Math.sin(u * Math.PI) * 6 });
+  const walkEnd = DOWN + JUMP + WALK;
+  if (t < DOWN || t >= walkEnd + JUMP) {                       // sitting; looks around now and then
+    return { ...seat, frame: 0, flip: Math.floor(time / 2500) % 3 === 2 };
+  }
+  if (t < DOWN + JUMP) {                                        // jump down
+    return { ...jump(seat, ground(0), (t - DOWN) / JUMP), frame: 0, flip: dir < 0 };
+  }
+  if (t < walkEnd) {                                            // walk away and back again
+    const u = (t - DOWN - JUMP) / WALK;
+    const p = ground(u);
+    const goingOut = Math.cos(u * Math.PI * 2 - Math.PI / 2) > 0;
+    return { x: p.x, y: p.y, frame: Math.floor(time / 160) % 2, flip: goingOut ? dir < 0 : dir > 0 };
+  }
+  return { ...jump(ground(1), seat, (t - walkEnd) / JUMP), frame: 0, flip: dir > 0 }; // jump back up
 }
 
 // Moves the animals a little. dt = seconds since last time.

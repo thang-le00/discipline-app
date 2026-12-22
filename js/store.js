@@ -219,11 +219,11 @@ export const STREAK_REWARDS = [
   { id: 'pond',      days: 7,   emoji: '🐸', name: 'Frog pond',   text: 'A frog found a home after a whole week of good days.',
     who: 'the frog', hint: 'Something green loves to jump around in the water.', diary: 'A frog found a home in the new pond' },
   { id: 'bridge',    days: 14,  emoji: '🌉', name: 'Bridge & tiny island', text: 'Two weeks in a row! A bridge leads to a tiny island with a treasure chest.',
-    who: 'the treasure island', hint: 'There is land just off the coast… if only you could get there.', diary: 'A bridge now leads to a tiny island with a treasure chest' },
+    who: 'the treasure chest', still: 'stopped sparkling', hint: 'There is land just off the coast… if only you could get there.', diary: 'A bridge now leads to a tiny island with a treasure chest' },
   { id: 'waterfall', days: 30,  emoji: '💧', name: 'Waterfall',   text: 'A whole month of good days. Water now falls from the rocks.',
-    who: 'the waterfall', hint: 'The rocks hold more water than they show.', diary: 'Water started falling from the rocks' },
+    who: 'the waterfall', still: 'stopped falling', hint: 'The rocks hold more water than they show.', diary: 'Water started falling from the rocks' },
   { id: 'dock',      days: 100, emoji: '⚓', name: 'Little dock', text: '100 good days in a row. You built a dock out into the sea.',
-    who: 'the dock', hint: 'One day, the sea will call you.', diary: 'You built a little dock out into the sea' },
+    who: 'the dock', still: 'went quiet', hint: 'One day, the sea will call you.', diary: 'You built a little dock out into the sea' },
 ];
 
 // Good days in a row. Days without daily tasks are skipped (they neither break nor grow it).
@@ -254,7 +254,7 @@ export function streakInfo(s = state, today = todayKey()) {
     run++; bad = 0; goodDays++;
     best = Math.max(best, run);
     if (run >= 3) {
-      if (sleepy.size) note(day, '☀️', `3 good days in a row: ${[...sleepy].map(id => nameOf(id).who).join(' and ')} woke up again`);
+      if (sleepy.size) note(day, '☀️', `3 good days in a row: ${[...sleepy].map(id => nameOf(id).who).join(' and ')} ${[...sleepy].every(id => nameOf(id).still) ? 'came back' : 'woke up again'}`);
       if (slump >= ANIMAL_RULES.HALF_GONE) note(day, '🐾', 'The animals that wandered off came back home');
       sleepy.clear(); slump = 0;
     }
@@ -268,7 +268,7 @@ export function streakInfo(s = state, today = todayKey()) {
   const fallAsleep = (day, why) => {
     const r = nameOf(newestAwake().id);
     sleepy.add(r.id);
-    note(day, '💤', `${why}: ${r.who} fell asleep`);
+    note(day, r.still ? '⏸️' : '💤', `${why}: ${r.who} ${r.still || 'fell asleep'}`); // things don't sleep, they stop
   };
   const badDay = day => {
     if (run > 0 && !sleepy.size && newestAwake()) fallAsleep(day, `The ${run}-day streak ended`);
@@ -487,10 +487,10 @@ export const LANDMARK_GROWTH = 15; // about 2 weeks of one medium daily task
 export const LANDMARKS = {
   forest:   { emoji: '🦝', name: 'Raccoon', visit: 'The raccoon came to visit',     arrive: 'You met a raccoon in the forest',      leave: 'The raccoon left the forest' },
   garden:   { emoji: '🐝', name: 'Beehive', visit: 'The bees are buzzing in the garden',     arrive: 'You found bees in the flower garden',    leave: 'The bees left the flower garden' },
-  farm:     { emoji: '⚙️', name: 'Water mill', visit: 'The water mill is turning',  arrive: 'A water mill was built by the fields', leave: 'The water mill fell apart' },
+  farm:     { emoji: '⚙️', name: 'Water mill', still: true, visit: 'The water mill is turning',  arrive: 'A water mill was built by the fields', leave: 'The water mill fell apart' },
   village:  { emoji: '🐴', name: 'Horse', visit: 'The horse came to visit',       arrive: 'You met a horse in the farmyard',          leave: 'The horse left the farmyard' },
   lake:     { emoji: '🐟', name: 'Fish', visit: 'The fish is jumping in the lake',        arrive: 'You spotted a fish in the lake',         leave: 'The fish swam away' },
-  mountain: { emoji: '🚩', name: 'Summit flag', visit: 'The flag is waving on the mountains', arrive: 'You planted a flag on the mountains',    leave: 'The flag on the mountains fell down' },
+  mountain: { emoji: '🚩', name: 'Summit flag', still: true, visit: 'The flag is waving on the mountains', arrive: 'You planted a flag on the mountains',    leave: 'The flag on the mountains fell down' },
 };
 
 export function computeWorld(s = state, today = todayKey()) {
