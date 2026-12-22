@@ -90,7 +90,7 @@ function exampleState() {
       task('Gym session', 'fit', 'required', 'weekly', 'hard', 3, 'sport'),
       task('Volleyball', 'fit', 'required', 'weekly', 'hard', 3, 'sport'),
       task('Read 10 pages', 'mind', 'required', 'daily', 'medium'),
-      task('Tidy up for 10 min', 'home', 'required', 'daily', 'easy'),
+      { ...task('Clean the room', 'home', 'required', 'daily', 'easy'), minutes: 10 },
       task('Drink 2L of water', 'health', 'required', 'daily', 'easy'),
       task('Extra set of reps', 'fit', 'bonus', 'daily', 'medium'),
       task('In bed before midnight', 'health', 'bonus', 'daily', 'medium'),
@@ -100,6 +100,7 @@ function exampleState() {
     items: [],          // things bought in the shop: { id, type, x, y }
     mascot: 'puppy',    // which character lives on the island
     seenRewards: [],    // streak rewards whose popup was shown
+    times: {},          // timed tasks: how long each session took, { day: { taskId: [{ min, coins }] } }
     visits: [],         // landmark visits: { day, at (time in ms), categoryId }
     log: {}, // { "2026-12-21": { taskId: timesDone } }
   };
@@ -111,6 +112,7 @@ function isValid(s) {
 }
 
 function normalize(s) {
+  s.times ??= {};   // timed tasks: how long each session took, { day: { taskId: [{ min, coins }] } }
   s.items ??= [];
   s.groups ??= [];
   s.mascot ??= 'puppy';
@@ -307,15 +309,40 @@ export function markRewardSeen(id) {
   save();
 }
 
-// Returns true if it counted (false if already done / weekly goal full).
-export function completeTask(task) {
+// ---------- timed tasks ----------
+// A task can have an expected time (task.minutes, e.g. "Clean the room · 10 min").
+// When you tick it you say how long it took. Within the time: full reward.
+// Longer (a messier room…) gives less: expected / taken, but never below half.
+// It still counts as done for the day score and streak.
+export const TIME_FLOOR = 0.5;
+export function timeFactor(task, min) {
+  if (!task.minutes || !min) return 1;
+  return Math.max(TIME_FLOOR, Math.min(1, task.minutes / min));
+}
+const sessionsOf = (s, taskId, day) => s.times?.[day]?.[taskId] || [];
+// What n sessions of a task on a day are worth (n for normal tasks, less if timed ones took too long).
+function sessionWorth(s, t, day, n) {
+  const times = sessionsOf(s, t.id, day);
+  let worth = 0;
+  for (let i = 0; i < n; i++) worth += timeFactor(t, times[i]?.min);
+  return worth;
+}
+// How long the sessions of a task took on a day (minutes), e.g. for "took 15 min".
+export const timesOn = (taskId, day, s = state) => sessionsOf(s, taskId, day).map(x => x.min);
+
+// Returns what you got ({ coins, factor, min }), or false if it didn't count (already done / weekly goal full).
+// min = how many minutes it took (only for timed tasks).
+export function completeTask(task, min = null) {
   const day = todayKey();
   if (task.freq === 'daily' ? doneOn(task.id, day) : weekCount(state, task.id, day) >= task.target) return false;
   setDone(task.id, day, doneOn(task.id, day) + 1);
-  state.coins += task.coins;
+  const factor = timeFactor(task, min);
+  const coins = Math.round(task.coins * factor);
+  state.coins += coins;
+  if (task.minutes && min) ((state.times[day] ??= {})[task.id] ??= []).push({ min, coins });
   if (task.kind === 'required') checkVisits(task, day);
   save();
-  return true;
+  return { coins, factor, min };
 }
 
 // ---------- landmark visits ----------
@@ -367,7 +394,9 @@ export function undoTask(task) {
   const n = doneOn(task.id, day);
   if (!n) return false;
   setDone(task.id, day, n - 1);
-  state.coins -= task.coins;
+  const timed = state.times[day]?.[task.id];
+  state.coins -= timed?.length ? timed.pop().coins : task.coins; // take back exactly what it gave
+  if (timed && !timed.length) delete state.times[day][task.id];
   save();
   return true;
 }
@@ -536,8 +565,9 @@ export function computeWorld(s = state, today = todayKey()) {
     for (const t of required) {
       const r = regions[t.categoryId], n = log[t.id] || 0;
       if (n && r && activeOn(t, day)) {
-        r.growth += RULES.GROWTH * weightOf(t) * n;
-        r.health = Math.min(100, r.health + RULES.HEAL * weightOf(t) * n);
+        const worth = sessionWorth(s, t, day, n); // timed tasks that took too long count a bit less
+        r.growth += RULES.GROWTH * weightOf(t) * worth;
+        r.health = Math.min(100, r.health + RULES.HEAL * weightOf(t) * worth);
       }
     }
     // 2) once a day is over, missed required tasks hurt

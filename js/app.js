@@ -45,7 +45,9 @@ function statusPill(health) {
 
 function taskRow(t, day, emoji) {
   const diff = S.DIFFICULTY[t.difficulty] || S.DIFFICULTY.medium;
-  const meta = `${emoji ? `${emoji} ` : ''}<span class="diff ${t.difficulty}">${diff.label}</span>${t.freq === 'daily' ? 'Daily' : `${t.target}× per week`} · +${t.coins} 🪙`;
+  const took = t.minutes ? S.timesOn(t.id, day) : [];
+  const time = !t.minutes ? '' : took.length ? ` · ⏱️ took ${took.join(' + ')} of ${t.minutes} min` : ` · ⏱️ ${t.minutes} min`;
+  const meta = `${emoji ? `${emoji} ` : ''}<span class="diff ${t.difficulty}">${diff.label}</span>${t.freq === 'daily' ? 'Daily' : `${t.target}× per week`} · +${t.coins} 🪙${time}`;
   if (t.freq === 'daily') {
     const done = !!S.doneOn(t.id, day);
     return `<li class="task ${t.kind} ${done ? 'done' : ''}">
@@ -430,6 +432,8 @@ function openTaskSheet(id) {
       <small class="hint" data-diff-hint></small></div>
     <div class="field"><span>How often</span>${seg('freq', [['daily', 'Every day'], ['weekly', 'X times a week']], t.freq)}</div>
     <label data-weekly>Times per week<input type="number" name="target" min="1" max="14" value="${t.target}"></label>
+    <label>⏱️ Expected time in minutes (optional)<input type="number" name="minutes" min="1" max="600" inputmode="numeric" value="${t.minutes || ''}" placeholder="e.g. 10">
+      <small class="hint">Then you say how long it took. Longer than expected gives a bit less reward.</small></label>
     <div class="field" data-group-field><span>Either/or group</span><select name="groupId"></select>
       <input name="groupName" maxlength="24" placeholder="Group name, e.g. Sport" hidden>
       <small class="hint">Tasks in one group count together: their % add up, 100% is enough.</small></div>
@@ -441,6 +445,7 @@ function openTaskSheet(id) {
         id, title: d.title.trim(), categoryId: d.categoryId, kind: d.kind, freq: d.freq, difficulty: d.difficulty,
         target: d.freq === 'weekly' ? Math.max(1, Number(d.target) || 1) : 1,
         coins: Math.max(0, Number(d.coins) || 0), groupId,
+        minutes: Math.max(0, Math.round(Number(d.minutes) || 0)) || null,
       });
     },
     onDelete: id && (() => confirm(`Delete "${t.title}"?`) && (S.deleteTask(id), true)),
@@ -546,15 +551,12 @@ const ACTIONS = {
   toggle(id) {
     const t = S.getState().tasks.find(t => t.id === id);
     if (S.doneOn(id, S.todayKey())) { S.undoTask(t); render(); return; }
-    const wasGood = S.streakInfo().todayGood, visits = S.getState().visits.length;
-    S.completeTask(t);
-    celebrate(t, wasGood, visits);
+    finishTask(t);
   },
   plus(id) {
     const t = S.getState().tasks.find(t => t.id === id);
-    const wasGood = S.streakInfo().todayGood, visits = S.getState().visits.length;
-    if (S.completeTask(t)) celebrate(t, wasGood, visits);
-    else toast('Weekly goal already reached 💪');
+    if (S.weekCount(S.getState(), t.id, S.todayKey()) >= t.target) return toast('Weekly goal already reached 💪');
+    finishTask(t);
   },
   minus(id) { S.undoTask(S.getState().tasks.find(t => t.id === id)); render(); },
   'new-task': () => openTaskSheet(null),
@@ -581,11 +583,32 @@ const ACTIONS = {
   },
 };
 
-function celebrate(t, wasGood, visitsBefore) {
+// Ticks a task off. Timed tasks first ask how long it took.
+function finishTask(t) {
+  const done = min => {
+    const wasGood = S.streakInfo().todayGood, visits = S.getState().visits.length;
+    const got = S.completeTask(t, min);
+    if (got) celebrate(t, wasGood, visits, got);
+  };
+  if (!t.minutes) return done(null);
+  const form = openSheet(`
+    <h2>⏱️ ${esc(t.title)}</h2>
+    <label>How many minutes did it take?<input type="number" name="min" min="1" max="600" required inputmode="numeric" placeholder="${t.minutes}"></label>
+    <small class="hint">Expected: ${t.minutes} min. Within that time you get the full reward; longer gives a bit less.</small>`, {
+    onSave: d => {
+      sheet.close();
+      done(Math.max(1, Math.round(Number(d.min) || t.minutes)));
+      return false; // finishTask draws everything itself
+    },
+  });
+  form.min.focus();
+}
+
+function celebrate(t, wasGood, visitsBefore, got) {
   const day = S.todayKey();
   render();
   const cat = S.category(t.categoryId);
-  if (t.kind === 'bonus') return toast(`+${t.coins} 🪙 bonus!`);
+  if (t.kind === 'bonus') return toast(`+${got?.coins ?? t.coins} 🪙 bonus!`);
   const visit = S.getState().visits[visitsBefore]; // a new visitor came
   if (visit) {
     const c = S.category(visit.categoryId), L = S.LANDMARKS[c.theme];
@@ -600,6 +623,9 @@ function celebrate(t, wasGood, visitsBefore) {
     return;
   }
   if (t.freq === 'daily' && S.dailyUnits(day).every(u => u.done)) toast('All required tasks done! Your island thrives 🌳');
+  else if (got?.min && t.minutes) toast(got.factor >= 1
+    ? `⏱️ ${got.min} min, in time! +${got.coins} 🪙`
+    : `⏱️ ${got.min} of ${t.minutes} min: ${Math.round(got.factor * 100)}% reward · +${got.coins} 🪙`);
   else toast(`+${t.coins} 🪙 · ${cat ? `${cat.emoji} ${cat.name} grows` : 'done'}`);
 }
 
