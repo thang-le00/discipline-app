@@ -206,8 +206,8 @@ function layout(categories, world) {
     if (!spot) continue;
     spot.landmark = c.theme;
     landmarks.push({ x: spot.x, y: spot.y, theme: c.theme, category: c, sleepy: healthStatus(r.health).tier > 0, day: r.landmarkDay, visit });
-    // keep the tiles around it free (tall trees there would hide it); the raccoon gets a whole clearing
-    const around = c.theme === 'forest' ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[0, -1], [0, 1]];
+    // keep the tiles around it free (tall trees there would hide it); the raccoon and the horse get a whole clearing
+    const around = c.theme === 'forest' || c.theme === 'village' ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[0, -1], [0, 1]];
     for (const [dx, dy] of around) {
       const n = grid[spot.y + dy]?.[spot.x + dx];
       if (n) n.landmarkSpace = true;
@@ -571,10 +571,21 @@ function addLandmark(lm, objects, hotspots, blocked) {
       }
     });
   } else if (theme === 'village') {
-    tap(-4, -2, T + 8, T + 2);
+    // a little paddock: a fence along the top of its clearing
+    for (let i = -1; i <= 1; i++) add((y - 1) * T + 15, ctx => drawSprite(ctx, 'fence', px + i * T, py - T));
+    tap(-22, -10, 3 * T + 12, T + 18);
     add(py + 15, (ctx, time) => {
       if (sleepy) { drawSprite(ctx, 'horseSleep', px - 4, py); drawZzz(ctx, px + 14, py - 4, time); return; }
-      drawSprite(ctx, 'horse', px - 4, py, 0, Math.floor(time / 700) % 3 === 2 ? 1 : 0, Math.floor(time / 7000) % 2 === 1);
+      const h = horsePose(time + x * 977);
+      const hx = px - 4 + h.x, hy = py + h.y;
+      if (!h.sink) return drawSprite(ctx, 'horse', hx, hy, 0, h.frame, h.flip);
+      // lying down: lowered into the grass, legs (the last 3 rows) hidden
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(hx - 1, hy - 4, 25, 13 + h.sink + 4);
+      ctx.clip();
+      drawSprite(ctx, 'horse', hx, hy + h.sink, 0, 0, h.flip);
+      ctx.restore();
     });
   } else if (theme === 'lake') {
     tap(0, -12, T, T + 12);
@@ -627,6 +638,29 @@ function raccoonPose(time) {
     return { x: p.x, y: p.y, frame: Math.floor(time / 160) % 2, flip: goingOut ? dir < 0 : dir > 0 };
   }
   return { ...jump(ground(1), seat, (t - walkEnd) / JUMP), frame: 0, flip: dir > 0 }; // jump back up
+}
+
+// The horse trots along its fence and back (swaying a bit up and down), lies down for a while,
+// gets up and grazes. Every round it starts in the other direction.
+const HORSE = { CYCLE: 16000, TROT: 8000, LIE: 5500, DOWN: 400 };
+function horsePose(time) {
+  const { CYCLE, TROT, LIE, DOWN } = HORSE;
+  const t = time % CYCLE, dir = Math.floor(time / CYCLE) % 2 ? 1 : -1;
+  if (t < TROT) {
+    const u = t / TROT, frame = Math.floor(time / 150) % 2;
+    return {
+      x: Math.round(dir * 16 * Math.sin(u * Math.PI * 2)),
+      y: Math.round(3 - 3 * Math.cos(u * Math.PI * 4)) - frame, // sways down and up, and bobs while trotting
+      frame, flip: dir * Math.cos(u * Math.PI * 2) < 0, sink: 0,
+    };
+  }
+  const flip = dir < 0;
+  const l = t - TROT;
+  if (l < LIE) {                                   // lying down (sinks in, stays, gets up again)
+    const sink = Math.round(3 * Math.min(1, l / DOWN, (LIE - l) / DOWN));
+    return { x: 0, y: 0, frame: 0, flip, sink: Math.max(sink, 0.001) };
+  }
+  return { x: 0, y: 0, frame: Math.floor(time / 900) % 2, flip, sink: 0 }; // grazing
 }
 
 // Moves the animals a little. dt = seconds since last time.
