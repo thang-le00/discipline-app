@@ -8,6 +8,7 @@ Do your tasks → your pixel island grows → earn coins → decorate your islan
 - **Required tasks** (daily or X times a week) make their category's region of the island grow and give coins.
 - **Difficulty** (Easy / Medium / Hard) counts 1× / 2× / 3× for coins, growth and the penalty when missed. Weekly tasks get partial credit: 2 of 3 gym sessions only costs a third of the penalty.
 - **Either/or groups** join required tasks that count together: their percentages add up, and 100% is enough (e.g. Gym 2/3 + Volleyball 2/3 = 133% ✓).
+- **Music**: calm lofi in the background (starts with your first tap). The 🎵 button at the top mutes it.
 - **Timed tasks** (optional): give a task an expected time, e.g. "Clean the room · 10 min". When you tick it, you type how long it took. Within the time you get the full reward; longer gives less (15 min instead of 10 = 67%, never below 50%). It still counts as done for your streak.
 - **Streak 🔥:** your day score is the share of today's daily required tasks you did, weighted by difficulty. 70% or more is a *good day*; good days in a row build your streak. Days without daily tasks don't break it.
 - **Streak rewards:** 3 good days in a row → bird nest, 7 → frog pond, 14 → bridge to a tiny island with a treasure chest, 30 → waterfall, 100 → a little dock. Tap a reward on the Island tab to see what it's for. Rewards are never taken away: when a streak breaks, the newest one falls asleep, and 3 good days in a row wake it up again.
@@ -47,4 +48,5 @@ Data is saved per device (and the Home Screen app has its own storage, separate 
 
 Island art: [Sprout Lands](https://cupnooble.itch.io/sprout-lands-asset-pack) by Cup Nooble (non-commercial use, credit required).
 Extra trees, rocks, frog, parrot, waterfall, raccoon, horse, fish, flag and water mill: [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack) by Pixel-boy & AAA (CC0).
+Music: [Chill lofi inspired](https://opengameart.org/content/chill-lofi-inspired) by omfgdude (CC0).
 Details in [assets/CREDITS.md](assets/CREDITS.md).

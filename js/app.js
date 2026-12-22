@@ -1,6 +1,7 @@
 // app.js — the screens (Today, Island, Shop, More) and what buttons do.
 
 import * as S from './store.js';
+import { musicOn, toggleMusic } from './music.js';
 import { buildScene, updateScene, drawScene, findSpot, drawRewardPreview, REWARD_SPOTS } from './island.js';
 import { ready as assetsReady, SPR, drawSprite } from './assets.js';
 import { CHARACTERS, characterCanvas } from './characters.js';
@@ -33,7 +34,8 @@ function toast(msg) {
 const coinPill = () => `<div class="coins"><span>🪙</span><b>${S.getState().coins}</b></div>`;
 
 function header(eyebrow, title) {
-  return `<header class="top"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1></div>${coinPill()}</header>`;
+  const music = `<button class="music-btn" data-action="music" aria-label="${musicOn() ? 'Mute music' : 'Play music'}">${musicOn() ? '🎵' : '🔇'}</button>`;
+  return `<header class="top"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1></div><div class="top-right">${music}${coinPill()}</div></header>`;
 }
 
 function statusPill(health) {
@@ -246,6 +248,7 @@ function renderMore() {
     <div class="card muted credits">
       <p>Island art: <a href="https://cupnooble.itch.io/sprout-lands-asset-pack" target="_blank" rel="noopener">Sprout Lands</a> by Cup Nooble (non-commercial use).</p>
       <p>Extra trees, rocks, frog, parrot, waterfall, raccoon, horse, fish, flag &amp; water mill: <a href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noopener">Ninja Adventure</a> by Pixel-boy &amp; AAA (CC0).</p>
+      <p>Music: <a href="https://opengameart.org/content/chill-lofi-inspired" target="_blank" rel="noopener">Chill lofi inspired</a> by omfgdude (CC0).</p>
     </div>
     <p class="footer muted">Discipline · made with 💪</p>`;
   $('#import-file').addEventListener('change', onImportFile);
@@ -565,6 +568,10 @@ const ACTIONS = {
   minus(id) { S.undoTask(S.getState().tasks.find(t => t.id === id)); render(); },
   'new-task': () => openTaskSheet(null),
   journal: () => openJournal(),
+  music() {
+    const on = toggleMusic();
+    for (const b of document.querySelectorAll('[data-action=music]')) { b.textContent = on ? '🎵' : '🔇'; b.ariaLabel = on ? 'Mute music' : 'Play music'; }
+  },
   'edit-task': openTaskSheet,
   'new-cat': () => openCategorySheet(null),
   'edit-cat': openCategorySheet,
