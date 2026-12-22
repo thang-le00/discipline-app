@@ -157,9 +157,10 @@ function renderIsland() {
   }).join('');
   view.innerHTML = `
     ${header(`${s.categories.length} regions`, 'Your island')}
-    <div class="island-big"><canvas class="island-canvas"></canvas></div>
+    <div class="island-big" data-island-tap><canvas class="island-canvas"></canvas><div class="bubble" hidden></div></div>
     <ul class="regions">${regions}</ul>
     <div class="card explain">
+      <p>🎁 <b>Tap a reward</b> on the island (like the bird nest) to see what it is for.</p>
       <p>✅ <b>Required tasks</b> make their region grow: more land, bigger trees, buildings…</p>
       <p>🥀 <b>Missing them</b> costs health. The region wilts, weeds and vines take over and the house starts to crack. At 0 health you lose land.</p>
       <p>💚 Doing your tasks again heals everything.</p>
@@ -239,7 +240,7 @@ function renderMore() {
     <h2>Credits</h2>
     <div class="card muted credits">
       <p>Island art: <a href="https://cupnooble.itch.io/sprout-lands-asset-pack" target="_blank" rel="noopener">Sprout Lands</a> by Cup Nooble (non-commercial use).</p>
-      <p>Extra trees, rocks, frog &amp; parrot: <a href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noopener">Ninja Adventure</a> by Pixel-boy &amp; AAA (CC0).</p>
+      <p>Extra trees, rocks, frog, parrot &amp; waterfall: <a href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noopener">Ninja Adventure</a> by Pixel-boy &amp; AAA (CC0).</p>
     </div>
     <p class="footer muted">Discipline · made with 💪</p>`;
   $('#import-file').addEventListener('change', onImportFile);
@@ -517,7 +518,36 @@ function celebrate(t, wasGood) {
   else toast(`+${t.coins} 🪙 · ${cat ? `${cat.emoji} ${cat.name} grows` : 'done'}`);
 }
 
+// Tapping the big island: if you hit a reward, show a little bubble about it.
+let bubbleTimer = null;
+function islandTap(e, wrap) {
+  const canvas = $('canvas', wrap), bubble = $('.bubble', wrap);
+  const rect = canvas.getBoundingClientRect();
+  const scale = canvas.width / rect.width;
+  const px = (e.clientX - rect.left) * scale + scene.box.x * 16;
+  const py = (e.clientY - rect.top) * scale + scene.box.y * 16;
+  const hits = scene.hotspots.filter(h => px >= h.x && px < h.x + h.w && py >= h.y && py < h.y + h.h);
+  hits.sort((a, b) => a.w * a.h - b.w * b.h); // the smallest one is the most precise hit
+  clearTimeout(bubbleTimer);
+  if (!hits.length) { bubble.hidden = true; return; }
+  const r = hits[0].reward;
+  const since = S.parseDay(r.day).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+  bubble.innerHTML = `<b>${r.emoji} ${esc(r.name)}</b>
+    <span>For ${r.days} good days in a row · since ${since}</span>
+    ${r.sleepy ? '<span>💤 Asleep. 3 good days in a row wake it up.</span>' : ''}`;
+  bubble.hidden = false;
+  // place it above the tap, but keep it inside the picture
+  const wr = wrap.getBoundingClientRect();
+  const x = Math.min(Math.max(e.clientX - wr.left, 90), wr.width - 90);
+  bubble.style.left = `${x}px`;
+  bubble.style.top = `${e.clientY - wr.top}px`;
+  bubble.classList.toggle('below', e.clientY - wr.top < 90);
+  bubbleTimer = setTimeout(() => { bubble.hidden = true; }, 5000);
+}
+
 view.addEventListener('click', e => {
+  const wrap = e.target.closest('[data-island-tap]');
+  if (wrap) return islandTap(e, wrap);
   const el = e.target.closest('[data-action],[data-go]');
   if (!el) return;
   if (el.dataset.go) return setTab(el.dataset.go);

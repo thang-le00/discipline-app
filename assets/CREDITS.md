@@ -19,7 +19,7 @@ This project is non-commercial.
 **Ninja Adventure - Asset Pack** by Pixel-boy and AAA
 https://pixel-boy.itch.io/ninja-adventure-asset-pack
 
-Used: trees and rocks (`nature.png`), frog (`frog.png`), parrot (`parrot.png`). Released under CC0 1.0 Universal (see `ninja/LICENSE.txt`).
+Used: trees and rocks (`nature.png`), frog (`frog.png`), parrot (`parrot.png`), waterfall (`waterfall-*.png`, recoloured to match the Sprout Lands water). Released under CC0 1.0 Universal (see `ninja/LICENSE.txt`).
 
 ## Characters
 

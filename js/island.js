@@ -49,9 +49,14 @@ function textHash(text, salt) {
 }
 
 // Streak rewards live right next to your character (these tiles are kept free for them).
-export const REWARD_SPOTS = { nest: { x: C - 1, y: C - 1, w: 1 }, pond: { x: C + 1, y: C + 1, w: 2 } };
+export const REWARD_SPOTS = {
+  nest: { x: C - 1, y: C - 1, w: 1 },
+  pond: { x: C + 1, y: C + 1, w: 3 },     // 2 tiles of water; the 3rd tile becomes water with the waterfall
+  waterfall: { x: C + 3, y: C, w: 1 },   // falls into the right end of the (then longer) pond
+};
 const FROG_EVERY = 4000, FROG_JUMP = 550; // the frog jumps every 4 s, a jump takes 0.55 s
-const hasReward =(world, id) => (world.streak?.rewards || []).find(r => r.id === id);
+const hasReward = (world, id) => (world.streak?.rewards || []).find(r => r.id === id);
+const pondWidth = world => hasReward(world, 'waterfall') ? 3 : 2;
 
 // A fixed "random" number 0..1 for a tile, so things don't jump around.
 export function hash(x, y, salt = 0) {
@@ -109,8 +114,9 @@ function layout(categories, world) {
   // the frog pond (streak reward): one water tile with land all around it
   if (hasReward(world, 'pond')) {
     const p = REWARD_SPOTS.pond;
-    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= p.w; ox++) grid[p.y + oy][p.x + ox].land = true;
-    for (let i = 0; i < p.w; i++) Object.assign(grid[p.y][p.x + i], { land: false, pond: true, rewardPond: true });
+    const w = pondWidth(world);
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= w; ox++) grid[p.y + oy][p.x + ox].land = true;
+    for (let i = 0; i < w; i++) Object.assign(grid[p.y][p.x + i], { land: false, pond: true, rewardPond: true });
   }
 
   // only turn into pond water where it is surrounded by land, so lakes never leak into the sea
@@ -119,6 +125,53 @@ function layout(categories, world) {
     if (t.pondCandidate && [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => grid[t.y + dy]?.[t.x + dx]?.land))) ponds.push(t);
   }
   for (const t of ponds) { t.land = false; t.pond = true; }
+
+  // the waterfall gets some space around it (no trees in front of the rocks)
+  if (hasReward(world, 'waterfall')) {
+    const wf = REWARD_SPOTS.waterfall;
+    for (let y = wf.y - 1; y <= wf.y + 2; y++) for (let x = wf.x - 1; x <= wf.x + 1; x++) { // incl. the row below the pond (tall trees there would hide it)
+      if (grid[y][x].land) grid[y][x].rewardTile = true;
+    }
+  }
+
+  // rewards in the sea, always just off the coast (they move outwards when the island grows)
+  const sea = (x, y) => { const t = grid[y]?.[x]; return !!t && !t.land && !t.pond; };
+  const allSea = (x0, y0, x1, y1) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!sea(x, y)) return false;
+    return true;
+  };
+  const extras = {};
+  // 14 days: a bridge going south to a tiny 3x2 island
+  if (hasReward(world, 'bridge')) {
+    for (let y = C + 2; y + 4 < N; y++) {
+      if (!grid[y - 1][C].land || !allSea(C - 2, y, C + 2, y + 4)) continue;
+      extras.bridge = { x: C, y };
+      for (let yy = y + 2; yy <= y + 3; yy++) for (let xx = C - 1; xx <= C + 1; xx++) {
+        Object.assign(grid[yy][xx], { land: true, mini: true, region: null, stage: 0, tier: 0, dry: 0 });
+      }
+      grid[y][C].rewardWater = grid[y + 1][C].rewardWater = true;
+      break;
+    }
+  }
+  // 100 days: a 3-tile dock going out into the sea, in the character's row or column.
+  // East first; if the island already reaches the edge there, west, then north.
+  if (hasReward(world, 'dock')) {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1]]) {
+      for (let k = 2; k < C; k++) {
+        const x = C + dx * k, y = C + dy * k;
+        if (!grid[y - dy]?.[x - dx]?.land) continue;
+        const tiles = [0, 1, 2].map(i => ({ x: x + dx * i, y: y + dy * i }));
+        const end = { x: x + dx * 3, y: y + dy * 3 };
+        // sea along the dock (plus one tile past its end) and one tile on both sides of it
+        const x0 = Math.min(x, end.x), x1 = Math.max(x, end.x), y0 = Math.min(y, end.y), y1 = Math.max(y, end.y);
+        if (dx ? !allSea(x0, y - 1, x1, y + 1) : !allSea(x - 1, y0, x + 1, y1)) continue;
+        extras.dock = { tiles, dx, dy };
+        for (const t of tiles) grid[t.y][t.x].rewardWater = true;
+        break;
+      }
+      if (extras.dock) break;
+    }
+  }
 
   // smooth the dryness so wilting fades into neighbouring regions:
   // first spread it 1 tile outwards (so the core stays fully wilted), then soften the edge
@@ -140,14 +193,14 @@ function layout(categories, world) {
   // visible area: everything around the land, plus a water margin, made square
   let minX = C, maxX = C, minY = C, maxY = C;
   for (const row of grid) for (const t of row) {
-    if (!t.land && !t.pond) continue;
+    if (!t.land && !t.pond && !t.rewardWater) continue;
     minX = Math.min(minX, t.x); maxX = Math.max(maxX, t.x);
     minY = Math.min(minY, t.y); maxY = Math.max(maxY, t.y);
   }
   const size = Math.min(N, Math.max(9, maxX - minX + 4, maxY - minY + 4));
   const clamp = v => Math.max(0, Math.min(N - size, v));
   const box = { x: clamp(Math.round((minX + maxX) / 2 - size / 2 + 0.5)), y: clamp(Math.round((minY + maxY) / 2 - size / 2 + 0.5)), size };
-  return { grid, box };
+  return { grid, box, extras };
 }
 
 // What a region draws on a tile (or null).
@@ -181,10 +234,10 @@ export function findSpot(state, world, type, seed) {
     let ok;
     if (def.place === 'water') {
       const nextToLand = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => grid[t.y + dy]?.[t.x + dx]?.land);
-      ok = !t.land && (t.pond || nextToLand) && !taken.has(`${t.x},${t.y}`);
+      ok = !t.land && !t.rewardWater && !t.rewardPond && (t.pond || nextToLand) && !taken.has(`${t.x},${t.y}`);
     } else {
       ok = footprint(def).every(ox => grid[t.y][t.x + ox]?.land && !taken.has(`${t.x + ox},${t.y}`));
-      if (ok && regionSprite(t)) ok = false; // don't stand on a tree
+      if (ok && (regionSprite(t) || t.mini)) ok = false; // don't stand on a tree or the tiny reward island
     }
     if (!ok) continue;
     // near the middle, a bit random; big things a bit further out
@@ -199,7 +252,7 @@ export function findSpot(state, world, type, seed) {
 const animalMemory = new Map(); // keeps animals where they are when the scene is rebuilt
 
 export function buildScene(state, world) {
-  const { grid, box } = layout(state.categories, world);
+  const { grid, box, extras } = layout(state.categories, world);
   const worst = Math.min(100, ...Object.values(world.regions).map(r => r.health));
   const at = (x, y) => grid[y]?.[x];
   const W = box.size * T;
@@ -223,6 +276,18 @@ export function buildScene(state, world) {
     drawLand(g, x * T, y * T, (dx, dy) => !!at(x + dx, y + dy)?.land, dryAt(x, y), variant > 5 ? variant + 3 : variant);
     if (t.field) drawDirt(g, x * T, y * T, (dx, dy) => !!at(x + dx, y + dy)?.field, dryAt(x, y));
   }
+  if (extras.bridge) {
+    const { x, y } = extras.bridge;
+    drawSprite(g, 'bridgeTop', x * T, y * T);
+    drawSprite(g, 'bridgeBottom', x * T, (y + 1) * T);
+  }
+  if (extras.dock) {
+    // planks all the way, posts only at the end out in the sea; nudged onto the shore so it touches the land
+    const { tiles, dx, dy } = extras.dock;
+    const end = dx > 0 ? 'dockRight' : dx < 0 ? 'dockLeft' : 'bridgeTop';
+    const mid = dx ? 'dockMid' : 'bridgeMid';
+    tiles.forEach((t, i) => drawSprite(g, i === 2 ? end : mid, t.x * T - dx * 5, t.y * T - dy * 5));
+  }
 
   // the 4 frames of the water animation, also prepared once
   const water = [0, 1, 2, 3].map(f => {
@@ -234,7 +299,7 @@ export function buildScene(state, world) {
     if (hasReward(world, 'pond')?.sleepy) {
       const p = REWARD_SPOTS.pond;
       wc.fillStyle = 'rgba(58, 52, 18, 0.55)';
-      wc.fillRect((p.x - box.x) * T, (p.y - box.y) * T, p.w * T, T);
+      wc.fillRect((p.x - box.x) * T, (p.y - box.y) * T, pondWidth(world) * T, T);
     }
     return c;
   });
@@ -285,7 +350,7 @@ export function buildScene(state, world) {
     }
     if (t.home && !(x === C && y === C)) continue;
     if (x === C && y === C) continue; // character, drawn separately
-    if (t.rewardPond) continue; // the frog pond draws its own things
+    if (t.rewardPond || t.rewardTile || t.mini) continue; // reward tiles draw their own things
     if (t.pond) {
       const name = regionSprite(t);
       if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
@@ -298,11 +363,13 @@ export function buildScene(state, world) {
     if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
   }
 
-  // streak rewards
+  // streak rewards (hotspots = where you can tap them for a little info bubble)
+  const hotspots = [];
   const nest = hasReward(world, 'nest');
   if (nest) {
     const { x, y } = REWARD_SPOTS.nest;
     blocked.add(`${x},${y}`);
+    hotspots.push({ reward: nest, x: x * T, y: y * T - 12, w: T, h: T + 12 });
     objects.push({ sort: y * T + 15, draw: (ctx, time) => {
       const px = x * T, py = y * T;
       drawSprite(ctx, 'stump', px, py);
@@ -316,6 +383,7 @@ export function buildScene(state, world) {
   const pond = hasReward(world, 'pond');
   if (pond) {
     const { x, y } = REWARD_SPOTS.pond;
+    hotspots.push({ reward: pond, x: x * T, y: y * T - 8, w: pondWidth(world) * T, h: T + 8 });
     objects.push({ sort: y * T + 8, draw: (ctx, time) => {
       const px = x * T + 3, py = y * T;
       drawSprite(ctx, 'lily', px + 15, py + 2);
@@ -340,6 +408,46 @@ export function buildScene(state, world) {
     } });
   }
 
+  const falls = hasReward(world, 'waterfall');
+  if (falls) {
+    const { x, y } = REWARD_SPOTS.waterfall;
+    blocked.add(`${x},${y}`);
+    hotspots.push({ reward: falls, x: x * T - 8, y: y * T - 22, w: 2 * T, h: 2 * T + 8 });
+    objects.push({ sort: y * T + 15, draw: (ctx, time) => {
+      const px = x * T, py = y * T;
+      drawSprite(ctx, 'boulder', px - 8, py - 22);
+      if (falls.sleepy) { drawZzz(ctx, px + 12, py - 20, time); return; } // asleep: the water stops
+      const f = Math.floor(time / 110);
+      drawSprite(ctx, 'wfTop', px, py - 6, 0, f);
+      drawSprite(ctx, 'wfMid', px, py + 6, 0, f);
+      drawSprite(ctx, 'wfBot', px, py + 18, 0, f);
+    } });
+  }
+  if (extras.bridge) {
+    const { x, y } = extras.bridge;
+    const bridge = hasReward(world, 'bridge');
+    hotspots.push({ reward: bridge, x: (x - 1) * T, y: y * T, w: 3 * T, h: 4 * T });
+    for (let yy = y + 2; yy <= y + 3; yy++) for (let xx = x - 1; xx <= x + 1; xx++) blocked.add(`${xx},${yy}`);
+    addThing('treeSmall', x - 1, y + 2, 0, 'mini-tree');
+    addThing('flowerPinkSmall', x - 1, y + 3, 0, 'mini-f1');
+    addThing('flowerYellowSmall', x + 1, y + 3, 0, 'mini-f2');
+    objects.push({ sort: (y + 2) * T + 15, draw: (ctx, time) => {
+      const px = (x + 1) * T, py = (y + 2) * T;
+      drawSprite(ctx, 'chest', px, py);
+      if (bridge.sleepy) drawZzz(ctx, px + 11, py - 6, time);
+      else if (time % 1700 < 260) drawSparkle(ctx, px + 12, py + 3);
+    } });
+  }
+  if (extras.dock) {
+    const { tiles } = extras.dock;
+    const dock = hasReward(world, 'dock');
+    const x0 = Math.min(...tiles.map(t => t.x)), y0 = Math.min(...tiles.map(t => t.y));
+    const x1 = Math.max(...tiles.map(t => t.x)), y1 = Math.max(...tiles.map(t => t.y));
+    hotspots.push({ reward: dock, x: x0 * T, y: y0 * T - 4, w: (x1 - x0 + 1) * T, h: (y1 - y0 + 1) * T + 4 });
+    const tip = tiles[2]; // the end out in the sea
+    if (dock.sleepy) objects.push({ sort: tip.y * T + 15, draw: (ctx, time) => drawZzz(ctx, tip.x * T + 8, tip.y * T - 6, time) });
+  }
+
   const walkable = (x, y) => {
     const t = at(x, y);
     return t && t.land && !blocked.has(`${x},${y}`);
@@ -360,7 +468,7 @@ export function buildScene(state, world) {
   animals.push(...staying);
 
   return { box, ground, water, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier,
-    asleep: staying.filter(a => a.sleep).length, gone: gone.size };
+    asleep: staying.filter(a => a.sleep).length, gone: gone.size, hotspots };
 }
 
 // Moves the animals a little. dt = seconds since last time.
@@ -410,7 +518,28 @@ export function drawRewardPreview(canvas, id, time) {
     drawSprite(ctx, 'lilyBig', 8, 12);
     const hop = time % 3000 < 350;
     drawSprite(ctx, hop ? 'frogJump' : 'frog', 8, 6 - (hop ? 3 : 0));
+  } else if (id === 'bridge') {
+    for (let x = 0; x < 2; x++) drawLand(ctx, x * T, T, (dx, dy) => dy >= 0, () => 0, -1);
+    drawSprite(ctx, 'bridgeBottom', 0, 0);
+    drawSprite(ctx, 'chest', 16, 12);
+    if (time % 1700 < 260) drawSparkle(ctx, 28, 15);
+  } else if (id === 'waterfall') {
+    drawSprite(ctx, 'boulder', 0, -14);
+    const f = Math.floor(time / 110);
+    drawSprite(ctx, 'wfTop', 8, 2, 0, f);
+    drawSprite(ctx, 'wfMid', 8, 14, 0, f);
+    drawSprite(ctx, 'wfBot', 8, 22, 0, f);
+  } else if (id === 'dock') {
+    drawSprite(ctx, 'dockMid', 0, 8);
+    drawSprite(ctx, 'dockRight', 16, 8);
   }
+}
+
+// A tiny twinkle (a white plus sign), e.g. on the treasure chest.
+function drawSparkle(ctx, x, y) {
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x, y - 1, 1, 3);
+  ctx.fillRect(x - 1, y, 3, 1);
 }
 
 // A sleeping "z z" floating up next to a sleepy reward.

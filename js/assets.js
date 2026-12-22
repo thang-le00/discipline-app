@@ -20,6 +20,10 @@ const FILES = {
   ninja:   'assets/ninja/nature.png',
   frog:    'assets/ninja/frog.png',
   parrot:  'assets/ninja/parrot.png',
+  bridge:  'assets/sprout/bridge.png',
+  wfTop:   'assets/ninja/waterfall-top.png',
+  wfMid:   'assets/ninja/waterfall-middle.png',
+  wfBot:   'assets/ninja/waterfall-bottom.png',
 };
 
 // Only these sheets wilt (animals, fences, water don't).
@@ -76,6 +80,15 @@ export const SPR = {
   parrot:   { sheet: 'parrot', x: 0,  y: 0, w: 16, h: 16, frames: 2 },
   parrotSleep: { sheet: 'parrotSleep', x: 0, y: 0, w: 16, h: 16 },
   nest:     { sheet: 'nest',   x: 0,  y: 0, w: 16, h: 7 },
+  bridgeTop:    { sheet: 'bridge', x: 0,  y: 0,  w: 16, h: 16 },  // bridge going down (north → south)
+  bridgeMid:    { sheet: 'bridge', x: 0,  y: 16, w: 16, h: 16 },
+  bridgeBottom: { sheet: 'bridge', x: 0,  y: 32, w: 16, h: 16 },
+  dockLeft:     { sheet: 'bridge', x: 32, y: 0,  w: 16, h: 16 },  // bridge going sideways, used as the dock
+  dockMid:      { sheet: 'bridge', x: 48, y: 0,  w: 16, h: 16 },
+  dockRight:    { sheet: 'bridge', x: 64, y: 0,  w: 16, h: 16 },
+  wfTop:  { sheet: 'wfTop', x: 0, y: 0, w: 16, h: 16, frames: 5 },  // waterfall, animated
+  wfMid:  { sheet: 'wfMid', x: 0, y: 0, w: 16, h: 16, frames: 5 },
+  wfBot:  { sheet: 'wfBot', x: 0, y: 0, w: 16, h: 16, frames: 3 },
   // Ninja Adventure
   cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
   roundTree: { sheet: 'ninja', x: 48,  y: 288, w: 48, h: 48 },
@@ -140,6 +153,30 @@ function removeWhiteOutline(image, keys) {
   return c;
 }
 
+// The Ninja Adventure waterfall is bright blue; these swap its colours for Sprout Lands' teal water.
+const WATERFALL_COLOURS = {
+  '114,196,230': [155, 212, 195],  // main water
+  '67,177,222':  [118, 188, 176],  // darker streaks
+  '54,124,152':  [78, 146, 142],   // shadow
+  '255,255,255': [236, 248, 238],  // foam
+  '255,254,241': [236, 248, 238],
+};
+function recolour(image, map) {
+  const c = document.createElement('canvas');
+  c.width = image.width;
+  c.height = image.height;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  const p = data.data;
+  for (let i = 0; i < p.length; i += 4) {
+    const to = map[`${p[i]},${p[i + 1]},${p[i + 2]}`];
+    if (to) [p[i], p[i + 1], p[i + 2]] = to;
+  }
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+
 // The bird nest isn't in any pack, so it is drawn here, pixel by pixel.
 const NEST = [
   '..oooooooooooo..',
@@ -166,6 +203,7 @@ function pixelSheet(rows, colors) {
 export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) => {
   let im = await loadImage(src);
   if (NO_OUTLINE[name]) im = removeWhiteOutline(im, NO_OUTLINE[name]);
+  if (name.startsWith('wf')) im = recolour(im, WATERFALL_COLOURS);
   sheets[name] = TINTABLE.has(name) ? [im, tint(im, 1), tint(im, 2)] : [im, im, im];
 })).then(() => {
   const nest = pixelSheet(NEST, { o: '#3b2418', b: '#7a4a2a', l: '#b07a45' });
