@@ -2,7 +2,7 @@
 
 import * as S from './store.js';
 import { musicOn, toggleMusic } from './music.js';
-import { buildScene, updateScene, drawScene, findSpot, drawRewardPreview, REWARD_SPOTS, react } from './island.js';
+import { buildScene, updateScene, drawScene, findSpot, drawRewardPreview, REWARD_SPOTS, react, sparkle } from './island.js';
 import { ready as assetsReady, SPR, drawSprite } from './assets.js';
 import { CHARACTERS, characterCanvas } from './characters.js';
 
@@ -601,6 +601,7 @@ function finishTask(t) {
     const got = S.completeTask(t, min);
     if (!got) return;
     react('happy'); // your character is happy about it
+    if (t.kind === 'required') sparkle(t.categoryId); // and its region shows that it grew
     celebrate(t, wasGood, visits, got);
   };
   if (!t.minutes) return done(null);

@@ -519,8 +519,19 @@ export function buildScene(state, world) {
   animals.length = 0;
   animals.push(...staying);
 
+  // where each region is (for the sparkle when you do one of its tasks): its land tile closest to its middle
+  const regionSpots = {};
+  for (const c of state.categories) {
+    const tiles = [];
+    for (const row of grid) for (const t of row) if (t.land && !t.home && t.region === c) tiles.push(t);
+    if (!tiles.length) continue;
+    const mx = tiles.reduce((a, t) => a + t.x, 0) / tiles.length, my = tiles.reduce((a, t) => a + t.y, 0) / tiles.length;
+    const t = tiles.reduce((a, b) => Math.hypot(b.x - mx, b.y - my) < Math.hypot(a.x - mx, a.y - my) ? b : a);
+    regionSpots[c.id] = { x: t.x * T + 8, y: t.y * T + 8 };
+  }
+
   return { box, ground, water, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier,
-    asleep: staying.filter(a => a.sleep).length, gone: gone.size, hotspots };
+    asleep: staying.filter(a => a.sleep).length, gone: gone.size, hotspots, regionSpots };
 }
 
 // One landmark: what it looks like, and where you can tap it.
@@ -783,6 +794,47 @@ function reactionAt(time) {
   return { kind: reaction.kind, hop };
 }
 
+// A little sprout pops up over a region (with sparkles) when you did one of its tasks.
+const SPARKLE_MS = 1800;
+const SPROUT = [ // a bright little sprout with a dark outline, so it shows on grass too
+  '.oo...oo.',
+  'oLLo.oLLo',
+  'oLGGoGGLo',
+  '.oGGGGGo.',
+  '..ooGoo..',
+  '...oGo...',
+  '...oGo...',
+  '...ooo...',
+];
+const SPROUT_COLOURS = { o: '#24361f', L: '#c8f58a', G: '#6cc63f' };
+function drawSprout(ctx, x, y) {
+  SPROUT.forEach((row, ry) => [...row].forEach((ch, rx) => {
+    if (ch === '.') return;
+    ctx.fillStyle = SPROUT_COLOURS[ch];
+    ctx.fillRect(x + rx, y + ry, 1, 1);
+  }));
+}
+let sparkles = [];
+export function sparkle(categoryId) { sparkles.push({ categoryId, start: performance.now() }); }
+function drawRegionSparkles(ctx, scene, time) {
+  sparkles = sparkles.filter(s => time - s.start < SPARKLE_MS);
+  for (const s of sparkles) {
+    const p = scene.regionSpots?.[s.categoryId];
+    const t = (time - s.start) / SPARKLE_MS;
+    if (!p || t < 0) continue;
+    // the sprout rises a bit and fades out
+    ctx.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+    drawSprout(ctx, p.x - 4, p.y - 10 - Math.round(Math.min(1, t * 2.5) * 8));
+    ctx.globalAlpha = 1;
+    // white sparkles twinkling around it, one after the other
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257 + 0.4, r = 9 + (i % 2) * 4;
+      const on = Math.floor(t * 14 + i * 2) % 3 === 0 && t < 0.85;
+      if (on) drawSparkle(ctx, Math.round(p.x + Math.cos(a) * r), Math.round(p.y - 8 + Math.sin(a) * r * 0.8));
+    }
+  }
+}
+
 // Draws one picture of the island. `time` is in milliseconds.
 export function drawScene(canvas, scene, time) {
   const { box } = scene;
@@ -816,5 +868,6 @@ export function drawScene(canvas, scene, time) {
   ];
   things.sort((a, b) => a.sort - b.sort);
   for (const t of things) t.draw();
+  drawRegionSparkles(ctx, scene, time); // on top of everything
   ctx.restore();
 }
