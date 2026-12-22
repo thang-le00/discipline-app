@@ -839,17 +839,21 @@ function drawRegionSparkles(ctx, scene, time) {
 export function drawScene(canvas, scene, time) {
   const { box } = scene;
   const W = box.size * T;
-  if (canvas.width !== W) { canvas.width = W; canvas.height = W; }
+  // a 'wide' canvas (the Today card) is as wide as its card: the island sits in the middle, water all around
+  const ratio = canvas.classList.contains('wide') && canvas.clientHeight ? canvas.clientWidth / canvas.clientHeight : 1;
+  const CW = Math.max(W, Math.round(W * ratio)), ox = Math.floor((CW - W) / 2);
+  if (canvas.width !== CW || canvas.height !== W) { canvas.width = CW; canvas.height = W; }
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  // water (animated), then the prepared ground
-  ctx.drawImage(scene.water[Math.floor(time / 500) % 4], 0, 0);
-  ctx.drawImage(scene.ground, 0, 0);
+  // water (animated, repeated sideways), then the prepared ground
+  const water = scene.water[Math.floor(time / 500) % 4];
+  for (let x = ox - Math.ceil(ox / W) * W; x < CW; x += W) ctx.drawImage(water, x, 0);
+  ctx.drawImage(scene.ground, ox, 0);
 
   // everything standing up, sorted by how far down it is (lower = in front)
   ctx.save();
-  ctx.translate(-box.x * T, -box.y * T);
+  ctx.translate(ox - box.x * T, -box.y * T);
   const things = [
     ...scene.objects.map(o => ({ sort: o.sort, draw: o.draw ? () => o.draw(ctx, time) : () => drawSprite(ctx, o.name, o.px, o.py, o.dry, Math.floor(time / 450) + o.frameOffset) })),
     ...scene.animals.map(a => ({ sort: a.py, draw: () => {

@@ -131,7 +131,7 @@ function renderToday() {
   view.innerHTML = `
     ${header(date.toLocaleDateString('en-US', { weekday: 'long' }), date.toLocaleDateString('en-US', { day: 'numeric', month: 'long' }))}
     <div class="island-sentinel"></div>
-    <button class="island-preview" data-go="island" aria-label="Open island"><canvas class="island-canvas"></canvas></button>
+    <button class="island-preview" data-go="island" aria-label="Open island"><canvas class="island-canvas wide"></canvas></button>
     <div class="card progress">
       <div class="streak-row"><span class="streak ${streak.todayGood ? 'lit' : ''}"><span class="flame">🔥</span><b>${streak.current}</b> day streak</span><span class="best">Best ${streak.best}</span></div>
       <div class="bar goal ${streak.todayGood ? 'good' : ''}"><i style="width:${pct}%"></i><em style="left:${S.GOOD_DAY * 100}%"></em></div>
