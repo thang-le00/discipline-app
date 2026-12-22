@@ -37,9 +37,10 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 }
 
 /* ---------- header ---------- */
-.top { display: flex; align-items: flex-end; justify-content: space-between; margin: 8px 0 16px; }
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 8px 0 16px; }
 .eyebrow { margin: 0; color: var(--muted); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 h1 { margin: 2px 0 0; font-size: 32px; letter-spacing: -.02em; }
+.top h1 { font-size: min(32px, 7.6vw); white-space: nowrap; } /* the date stays on one line next to the buttons */
 h2 { margin: 28px 4px 10px; font-size: 20px; display: flex; align-items: baseline; gap: 8px; }
 h2 small { color: var(--muted); font-size: 13px; font-weight: 500; }
 
@@ -49,9 +50,9 @@ h2 small { color: var(--muted); font-size: 13px; font-weight: 500; }
   padding: 7px 12px; border-radius: 999px; font-variant-numeric: tabular-nums;
 }
 .coins b { color: var(--gold); }
-.top-right { display: flex; align-items: center; gap: 8px; }
+.top-right { display: flex; align-items: center; gap: 6px; flex: none; }
 .music-btn {
-  width: 36px; height: 36px; border-radius: 50%; padding: 0; font-size: 16px; line-height: 1;
+  width: 34px; height: 34px; border-radius: 50%; padding: 0; font-size: 16px; line-height: 1;
   background: var(--card); border: 1px solid var(--line); cursor: pointer;
 }
 
@@ -106,6 +107,10 @@ h2 small { color: var(--muted); font-size: 13px; font-weight: 500; }
 .island-big .island-canvas { width: 100%; height: 100%; }
 /* the Today island fills its card exactly, also while the card shrinks */
 .island-canvas.wide { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* fingers move and zoom the island (camera.js), not the page; scrolled down, the small one lets the page scroll */
+.island-canvas { touch-action: none; }
+.island-preview.pinned .island-canvas { touch-action: pan-y; }
+.music-btn[hidden] { display: none; }
 .island-big { position: relative; }
 
 /* the little info bubble when you tap a reward on the island */

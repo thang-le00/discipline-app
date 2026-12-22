@@ -2,6 +2,7 @@
 
 import * as S from './store.js';
 import { musicOn, toggleMusic } from './music.js';
+import { attachGestures, resetCamera, isMoved, onCameraChange } from './camera.js';
 import { buildScene, updateScene, drawScene, findSpot, drawRewardPreview, REWARD_SPOTS, react, sparkle } from './island.js';
 import { ready as assetsReady, SPR, drawSprite } from './assets.js';
 import { CHARACTERS, characterCanvas } from './characters.js';
@@ -35,7 +36,9 @@ const coinPill = () => `<div class="coins"><span>🪙</span><b>${S.getState().co
 
 function header(eyebrow, title) {
   const music = `<button class="music-btn" data-action="music" aria-label="${musicOn() ? 'Mute music' : 'Play music'}">${musicOn() ? '🎵' : '🔇'}</button>`;
-  return `<header class="top"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1></div><div class="top-right">${music}${coinPill()}</div></header>`;
+  // only shows up after you moved or zoomed the island: back to the whole island
+  const home = `<button class="music-btn" data-action="view-reset" aria-label="Show the whole island"${isMoved() ? '' : ' hidden'}>🏝️</button>`;
+  return `<header class="top"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1></div><div class="top-right">${home}${music}${coinPill()}</div></header>`;
 }
 
 function statusPill(health) {
@@ -276,6 +279,7 @@ function render() {
   scene = buildScene(S.getState(), world);
   RENDER[tab]();
   pinIsland();
+  islandGestures();
   drawIslands();
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   showNewReward();
@@ -391,6 +395,19 @@ function showNewReward() {
   sheet.addEventListener('close', () => cancelAnimationFrame(previewTimer), { once: true });
   sheet.showModal();
 }
+
+// fingers on the island pictures: drag to move, pinch to zoom (not on the small Today island while scrolled down)
+function islandGestures() {
+  for (const c of document.querySelectorAll('.island-canvas')) {
+    const card = c.closest('.island-preview');
+    attachGestures(c, () => !card || !card.classList.contains('pinned'));
+  }
+}
+onCameraChange(moved => {
+  for (const b of document.querySelectorAll('[data-action=view-reset]')) b.hidden = !moved;
+  for (const b of document.querySelectorAll('.island-big .bubble')) b.hidden = true; // the info bubble would point at the wrong spot
+  drawIslands();
+});
 
 function drawIslands(time = performance.now()) {
   document.querySelectorAll('.island-canvas').forEach(c => drawScene(c, scene, time));
@@ -574,6 +591,7 @@ const ACTIONS = {
   minus(id) { if (S.undoTask(S.getState().tasks.find(t => t.id === id))) react('sad'); render(); },
   'new-task': () => openTaskSheet(null),
   journal: () => openJournal(),
+  'view-reset': () => resetCamera(),
   music() {
     const on = toggleMusic();
     for (const b of document.querySelectorAll('[data-action=music]')) { b.textContent = on ? '🎵' : '🔇'; b.ariaLabel = on ? 'Mute music' : 'Play music'; }
@@ -653,10 +671,11 @@ function celebrate(t, wasGood, visitsBefore, got) {
 let bubbleTimer = null;
 function islandTap(e, wrap) {
   const canvas = $('canvas', wrap), bubble = $('.bubble', wrap);
-  const rect = canvas.getBoundingClientRect();
-  const scale = canvas.width / rect.width;
-  const px = (e.clientX - rect.left) * scale + scene.box.x * 16;
-  const py = (e.clientY - rect.top) * scale + scene.box.y * 16;
+  // which island pixel did you tap? (the picture may be moved or zoomed, see camera.js)
+  const rect = canvas.getBoundingClientRect(), v = canvas._view;
+  if (!v) return;
+  const px = v.cx + (e.clientX - rect.left - rect.width / 2) / v.k;
+  const py = v.cy + (e.clientY - rect.top - rect.height / 2) / v.k;
   const hits = scene.hotspots.filter(h => px >= h.x && px < h.x + h.w && py >= h.y && py < h.y + h.h);
   hits.sort((a, b) => a.w * a.h - b.w * b.h); // the smallest one is the most precise hit
   clearTimeout(bubbleTimer);
@@ -724,8 +743,6 @@ function pinIsland() {
   card.style.height = (ISLAND_BIG - lost) + 'px';
   card.style.marginBottom = lost + 'px'; // the space below grows as much: the tasks don't jump
   card.classList.toggle('pinned', scrolled > 0);
-  const canvas = card.querySelector('canvas');
-  if (canvas) canvas.dataset.zoomOut = p; // the small island zooms out a little (see drawScene)
 }
 window.addEventListener('scroll', pinIsland, { passive: true });
 

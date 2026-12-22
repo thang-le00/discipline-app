@@ -10,6 +10,7 @@
 // drawScene() is called ~12 times per second and only draws what moves.
 
 import { SPR, drawSprite, drawWater, drawLand } from './assets.js';
+import { camera, MAX_ZOOM } from './camera.js';
 import { drawCharacter } from './characters.js';
 import { healthStatus, CATALOG, LANDMARKS, LANDMARK_GROWTH } from './store.js';
 
@@ -833,32 +834,46 @@ function drawRegionSparkles(ctx, scene, time) {
 }
 
 // Draws one picture of the island. `time` is in milliseconds.
-const ZOOM_OUT = 0.12; // extra water above and below the small Today island (share of its height)
+const FULL_HEIGHT = 200; // the Today island card's height before it shrinks (css/style.css)
 
 export function drawScene(canvas, scene, time) {
   const { box } = scene;
-  const W = box.size * T;
-  // a 'wide' canvas (the Today card) is as wide as its card: the island sits in the middle, water all around.
-  // While the card is small (scrolled down) it zooms out a little (data-zoom-out 0..1), so sparkles at the
-  // top and bottom edge stay in view.
-  const wide = canvas.classList.contains('wide');
-  const ratio = wide && canvas.clientHeight ? canvas.clientWidth / canvas.clientHeight : 1;
-  const oy = wide ? Math.round(W * ZOOM_OUT * (Number(canvas.dataset.zoomOut) || 0)) : 0;
-  const CH = W + 2 * oy, CW = Math.max(W, Math.round(CH * ratio)), ox = Math.floor((CW - W) / 2);
-  if (canvas.width !== CW || canvas.height !== CH) { canvas.width = CW; canvas.height = CH; }
+  const W = box.size * T, bx = box.x * T, by = box.y * T;
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  if (!cw || !ch) return; // not on screen
+  // How big the island is drawn (k = screen pixels per island pixel):
+  // zoom 1 = the whole island fits; the Today card measures by its full height (FULL_HEIGHT),
+  // so when it shrinks while scrolling, the picture just gets cut at the top and bottom.
+  const fit = canvas.classList.contains('wide') ? FULL_HEIGHT / W : Math.min(cw, ch) / W;
+  camera.home = { cx: bx + W / 2, cy: by + W / 2 };
+  camera.zoom = Math.min(MAX_ZOOM, Math.max(1, camera.zoom));
+  const k = fit * camera.zoom;
+  // keep the middle of the picture on the island (you can't drag it away)
+  if (camera.cx !== null) {
+    camera.cx = Math.min(bx + W, Math.max(bx, camera.cx));
+    camera.cy = Math.min(by + W, Math.max(by, camera.cy));
+  }
+  const cx = camera.cx ?? camera.home.cx, cy = camera.cy ?? camera.home.cy;
+  canvas._view = { k, cx, cy }; // for taps and fingers (see camera.js)
+  // drawn at the phone's real resolution, so zoomed pixel art stays sharp
+  const dpr = window.devicePixelRatio || 1;
+  const pw = Math.round(cw * dpr), ph = Math.round(ch * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
+  const s = k * dpr, x0 = cx - cw / 2 / k, y0 = cy - ch / 2 / k; // top-left corner, in island pixels
+  ctx.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
 
-  // water (animated, repeated sideways), then the prepared ground
+  // water (animated, repeated as far as you can see), then the prepared ground
   const water = scene.water[Math.floor(time / 500) % 4];
-  for (let y = oy - Math.ceil(oy / W) * W; y < CH; y += W)
-    for (let x = ox - Math.ceil(ox / W) * W; x < CW; x += W) ctx.drawImage(water, x, y);
-  if (scene.murk) { ctx.fillStyle = 'rgba(58, 52, 18, 0.55)'; ctx.fillRect(ox + scene.murk.x, oy + scene.murk.y, scene.murk.w, scene.murk.h); }
-  ctx.drawImage(scene.ground, ox, oy);
+  const x1 = x0 + cw / k, y1 = y0 + ch / k;
+  for (let y = by + Math.floor((y0 - by) / W) * W; y < y1; y += W)
+    for (let x = bx + Math.floor((x0 - bx) / W) * W; x < x1; x += W) ctx.drawImage(water, x, y);
+  if (scene.murk) { ctx.fillStyle = 'rgba(58, 52, 18, 0.55)'; ctx.fillRect(bx + scene.murk.x, by + scene.murk.y, scene.murk.w, scene.murk.h); }
+  ctx.drawImage(scene.ground, bx, by);
 
   // everything standing up, sorted by how far down it is (lower = in front)
   ctx.save();
-  ctx.translate(ox - box.x * T, oy - box.y * T);
   const things = [
     ...scene.objects.map(o => ({ sort: o.sort, draw: o.draw ? () => o.draw(ctx, time) : () => drawSprite(ctx, o.name, o.px, o.py, o.dry, Math.floor(time / 450) + o.frameOffset) })),
     ...scene.animals.map(a => ({ sort: a.py, draw: () => {
