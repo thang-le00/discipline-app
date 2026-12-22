@@ -29,3 +29,5 @@ Released under CC0 (public domain). File: `chill-lofi.mp3`.
 ## Characters
 
 The island characters (in `js/characters.js`), the bird nest and the beehive (in `js/assets.js`) are original pixel art made for this app.
+
+The app icon (`icon-*.png`) shows the Ninja Adventure raccoon on a little island made from the Sprout Lands water and grass colours.
