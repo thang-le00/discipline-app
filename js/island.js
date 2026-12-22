@@ -377,7 +377,8 @@ export function buildScene(state, world) {
     }
     const s = SPR[name];
     const jitter = s.w <= 16 ? Math.floor(hash(x, y, 5) * 5) - 2 : 0;
-    objects.push({ name, dry, px: x * T + (T - s.w) / 2 + jitter, py: y * T + T - s.h - (s.h > 16 ? 1 : 0), sort: y * T + 15, frameOffset: x });
+    objects.push({ name, dry, px: x * T + (T - s.w) / 2 + jitter, py: y * T + T - s.h - (s.h > 16 ? 1 : 0) - (name.startsWith('crop') ? 1 : 0), // crops sit 1 px higher (they have no soil mound)
+      sort: y * T + 15, frameOffset: x });
     if (BLOCKING.has(name)) {
       blocked.add(`${x},${y}`);
       if (s.w > T) { blocked.add(`${x - 1},${y}`); blocked.add(`${x + 1},${y}`); }
