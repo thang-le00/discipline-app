@@ -24,6 +24,11 @@ const FILES = {
   wfTop:   'assets/ninja/waterfall-top.png',
   wfMid:   'assets/ninja/waterfall-middle.png',
   wfBot:   'assets/ninja/waterfall-bottom.png',
+  raccoon: 'assets/ninja/raccoon.png',
+  horse:   'assets/ninja/horse.png',
+  fish:    'assets/ninja/fish.png',
+  flag:    'assets/ninja/flag.png',
+  mill:    'assets/ninja/watermill.png',
 };
 
 // Only these sheets wilt (animals, fences, water don't).
@@ -89,6 +94,16 @@ export const SPR = {
   wfTop:  { sheet: 'wfTop', x: 0, y: 0, w: 16, h: 16, frames: 5 },  // waterfall, animated
   wfMid:  { sheet: 'wfMid', x: 0, y: 0, w: 16, h: 16, frames: 5 },
   wfBot:  { sheet: 'wfBot', x: 0, y: 0, w: 16, h: 16, frames: 3 },
+  // region landmarks
+  raccoon:      { sheet: 'raccoon', x: 0, y: 0, w: 16, h: 16, frames: 2 },
+  raccoonSleep: { sheet: 'raccoonSleep', x: 0, y: 0, w: 16, h: 16 },
+  horse:        { sheet: 'horse', x: 0, y: 0, w: 23, h: 16, frames: 2 },
+  horseSleep:   { sheet: 'horseSleep', x: 0, y: 0, w: 23, h: 16 },
+  fish:         { sheet: 'fish', x: 0, y: 0, w: 16, h: 16 },   // from the side
+  fishUp:       { sheet: 'fish', x: 16, y: 0, w: 16, h: 16 },  // jumping straight up
+  flag:         { sheet: 'flag', x: 0, y: 0, w: 16, h: 16, frames: 4 },
+  mill:         { sheet: 'mill', x: 0, y: 0, w: 34, h: 36, frames: 3 },
+  hive:         { sheet: 'hive', x: 0, y: 0, w: 12, h: 14 },
   // Ninja Adventure
   cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
   roundTree: { sheet: 'ninja', x: 48,  y: 288, w: 48, h: 48 },
@@ -187,6 +202,23 @@ const NEST = [
   '..oobbbbbbbboo..',
   '....oooooooo....',
 ];
+// The beehive (a straw basket hive) is drawn here too.
+const HIVE = [
+  '....oooo....',
+  '..ooyyyyoo..',
+  '.oyllyyyyyo.',
+  '.oyyyyyyydo.',
+  'oddddddddddo',
+  'oylyyyyyyydo',
+  'oyyyyyyyyydo',
+  'oddddddddddo',
+  'oylyyyyyyydo',
+  'oyyyyhhyyydo',
+  'oddddhhddddo',
+  'oyyyyhhyyydo',
+  '.oyyyyyyydo.',
+  '..oooooooo..',
+];
 function pixelSheet(rows, colors) {
   const c = document.createElement('canvas');
   c.width = rows[0].length;
@@ -221,14 +253,31 @@ export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) =
     ctx.fillRect(8, 7, 1, 1);
   });
   sheets.parrotSleep = [bird, bird, bird];
+  const raccoon = closeEyes(sheets.raccoon[0], ctx => {
+    ctx.fillStyle = '#141b1b';      // the white sparkle in its eyes goes away…
+    ctx.fillRect(10, 6, 1, 1);
+    ctx.fillRect(13, 6, 1, 1);
+    ctx.fillStyle = '#8f3e56';      // …and a closed eyelid line shows under the mask
+    ctx.fillRect(10, 7, 2, 1);
+    ctx.fillRect(13, 7, 2, 1);
+  });
+  sheets.raccoonSleep = [raccoon, raccoon, raccoon];
+  const horse = closeEyes(sheets.horse[0], ctx => {
+    ctx.fillStyle = '#d14b34';      // the upper eye pixels go away: flat, closed eyes
+    ctx.fillRect(17, 6, 1, 1);
+    ctx.fillRect(19, 6, 1, 1);
+  }, 23, 16);
+  sheets.horseSleep = [horse, horse, horse];
+  const hive = pixelSheet(HIVE, { o: '#3b2418', y: '#e8b04a', l: '#f6d98a', d: '#b07a2a', h: '#141b1b' });
+  sheets.hive = [hive, hive, hive];
 });
 
-// A sleeping copy of the first 16x16 picture of a sheet, with the eyes painted closed.
-function closeEyes(image, paint) {
+// A sleeping copy of the first picture of a sheet, with the eyes painted closed.
+function closeEyes(image, paint, w = 16, h = 16) {
   const c = document.createElement('canvas');
-  c.width = c.height = 16;
+  c.width = w; c.height = h;
   const ctx = c.getContext('2d');
-  ctx.drawImage(image, 0, 0, 16, 16, 0, 0, 16, 16);
+  ctx.drawImage(image, 0, 0, w, h, 0, 0, w, h);
   paint(ctx);
   return c;
 }

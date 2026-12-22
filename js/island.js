@@ -11,7 +11,7 @@
 
 import { SPR, drawSprite, drawWater, drawLand, drawDirt } from './assets.js';
 import { drawCharacter } from './characters.js';
-import { healthStatus, CATALOG } from './store.js';
+import { healthStatus, CATALOG, LANDMARKS, LANDMARK_GROWTH } from './store.js';
 
 const N = 31;            // grid size (tiles)
 const C = 15;            // centre tile
@@ -72,6 +72,7 @@ const dryness = h => Math.max(0, Math.min(2, (80 - h) / 30));
 function layout(categories, world) {
   const grid = [];
   const byCat = new Map(categories.map(c => [c.id, []]));
+  const order = new Map(); // category id -> its tiles, in the order they become land
 
   for (let y = 0; y < N; y++) {
     grid.push([]);
@@ -99,9 +100,9 @@ function layout(categories, world) {
     const r = world.regions[c.id] || { growth: 0, health: 100 };
     const unlocked = Math.floor(r.growth / STEP) + FREE;
     const tier = healthStatus(r.health).tier;
-    byCat.get(c.id)
-      .sort((a, b) => a.rough - b.rough)
-      .forEach((t, k) => {
+    const tiles = byCat.get(c.id).sort((a, b) => a.rough - b.rough);
+    order.set(c.id, tiles);
+    tiles.forEach((t, k) => {
         if (k < unlocked) t.land = true;
         t.stage = Math.max(0, Math.min(4, Math.floor((r.growth - k * STEP) / PER)));
         t.tier = tier;
@@ -173,6 +174,46 @@ function layout(categories, world) {
     }
   }
 
+  // landmarks: one per big region, on the first fitting tile (so it stays in the same place)
+  const landmarks = [];
+  const reserved = new Set();
+  for (const p of Object.values(REWARD_SPOTS)) for (let oy = -1; oy <= 2; oy++) for (let i = -1; i <= p.w; i++) reserved.add(`${p.x + i},${p.y + oy}`);
+  const free = t => t && !t.home && !t.rewardPond && !t.rewardTile && !t.rewardWater && !t.mini && !t.landmark && !reserved.has(`${t.x},${t.y}`);
+  const inland = t => [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => grid[t.y + dy]?.[t.x + dx]?.land));
+  const openSea = t => free(t) && !t.land && !t.pond && [-1, 0, 1].every(dx => { const n = grid[t.y][t.x + dx]; return n && !n.rewardWater; });
+  for (const c of categories) {
+    const r = world.regions[c.id];
+    if (!LANDMARKS[c.theme] || !r || r.growth < LANDMARK_GROWTH - 1e-9) continue;
+    const tiles = order.get(c.id).filter(t => t.land && t.dist >= 2.5);
+    let spot = null;
+    if (c.theme === 'lake') {
+      // the fish swims in the lake's own water, or else in the sea right next to the region
+      spot = order.get(c.id).find(t => t.pond && free(t));
+      for (const t of tiles) {
+        if (spot) break;
+        spot = [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([dx, dy]) => grid[t.y + dy]?.[t.x + dx]).find(n => n && free(n) && !n.land && !n.pond) || null;
+      }
+    } else if (c.theme === 'farm') {
+      // the water mill stands at the shore: its wheel in the water, the land of the fields behind it
+      for (const t of tiles) {
+        const below = grid[t.y + 1]?.[t.x];
+        if (free(t) && below && openSea(below)) { spot = below; break; }
+      }
+    } else {
+      spot = tiles.find(t => free(t) && inland(t)) || tiles.find(t => free(t));
+    }
+    if (!spot) continue;
+    spot.landmark = c.theme;
+    landmarks.push({ x: spot.x, y: spot.y, theme: c.theme, category: c, sleepy: healthStatus(r.health).tier > 0, day: r.landmarkDay });
+    // keep the tiles around it free (tall trees there would hide it); the raccoon gets a whole clearing
+    const around = c.theme === 'forest' ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[0, -1], [0, 1]];
+    for (const [dx, dy] of around) {
+      const n = grid[spot.y + dy]?.[spot.x + dx];
+      if (n) n.landmarkSpace = true;
+    }
+  }
+  extras.landmarks = landmarks;
+
   // smooth the dryness so wilting fades into neighbouring regions:
   // first spread it 1 tile outwards (so the core stays fully wilted), then soften the edge
   const around = (f, x, y, fn) => {
@@ -234,9 +275,10 @@ export function findSpot(state, world, type, seed) {
     let ok;
     if (def.place === 'water') {
       const nextToLand = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => grid[t.y + dy]?.[t.x + dx]?.land);
-      ok = !t.land && !t.rewardWater && !t.rewardPond && (t.pond || nextToLand) && !taken.has(`${t.x},${t.y}`);
+      ok = !t.land && !t.rewardWater && !t.rewardPond && !t.landmark && (t.pond || nextToLand) && !taken.has(`${t.x},${t.y}`);
     } else {
       ok = footprint(def).every(ox => grid[t.y][t.x + ox]?.land && !taken.has(`${t.x + ox},${t.y}`));
+      if (ok && footprint(def).some(ox => { const n = grid[t.y][t.x + ox]; return n.landmark || n.landmarkSpace; })) ok = false; // landmarks keep their spot
       if (ok && (regionSprite(t) || t.mini)) ok = false; // don't stand on a tree or the tiny reward island
     }
     if (!ok) continue;
@@ -350,7 +392,7 @@ export function buildScene(state, world) {
     }
     if (t.home && !(x === C && y === C)) continue;
     if (x === C && y === C) continue; // character, drawn separately
-    if (t.rewardPond || t.rewardTile || t.mini) continue; // reward tiles draw their own things
+    if (t.rewardPond || t.rewardTile || t.mini || t.landmark || t.landmarkSpace) continue; // reward + landmark tiles draw their own things
     if (t.pond) {
       const name = regionSprite(t);
       if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
@@ -448,6 +490,8 @@ export function buildScene(state, world) {
     if (dock.sleepy) objects.push({ sort: tip.y * T + 15, draw: (ctx, time) => drawZzz(ctx, tip.x * T + 8, tip.y * T - 6, time) });
   }
 
+  for (const lm of extras.landmarks) addLandmark(lm, objects, hotspots, blocked);
+
   const walkable = (x, y) => {
     const t = at(x, y);
     return t && t.land && !blocked.has(`${x},${y}`);
@@ -469,6 +513,94 @@ export function buildScene(state, world) {
 
   return { box, ground, water, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier,
     asleep: staying.filter(a => a.sleep).length, gone: gone.size, hotspots };
+}
+
+// One landmark: what it looks like, and where you can tap it.
+const FISH_EVERY = 5200, FISH_JUMP = 900;
+function addLandmark(lm, objects, hotspots, blocked) {
+  const { x, y, theme, sleepy } = lm;
+  const px = x * T, py = y * T;
+  const L = LANDMARKS[theme];
+  const info = { ...L, day: lm.day, sleepy, category: lm.category.name, landmark: true };
+  const tap = (dx, dy, w, h) => hotspots.push({ reward: info, x: px + dx, y: py + dy, w, h });
+  const add = (sort, draw) => objects.push({ sort, draw });
+  if (theme !== 'lake' && theme !== 'farm') blocked.add(`${x},${y}`);
+
+  if (theme === 'forest') {
+    tap(0, -10, T, T + 10);
+    add(py + 15, (ctx, time) => {
+      drawSprite(ctx, 'log', px, py + 2);
+      if (sleepy) { drawSprite(ctx, 'raccoonSleep', px, py - 4); drawZzz(ctx, px + 13, py - 6, time); return; }
+      const look = Math.floor(time / 3000) % 3 === 2;       // now and then it looks the other way
+      drawSprite(ctx, 'raccoon', px, py - 4, 0, Math.floor(time / 600) % 4 === 3 ? 1 : 0, look);
+    });
+  } else if (theme === 'garden') {
+    tap(0, -8, T, T + 8);
+    add(py + 15, (ctx, time) => {
+      drawSprite(ctx, 'stumpSmall', px, py + 2);
+      drawSprite(ctx, 'hive', px + 2, py - 6);
+      if (sleepy) { drawZzz(ctx, px + 11, py - 9, time); return; }
+      // three bees buzzing around the hive
+      for (let i = 0; i < 3; i++) {
+        const a = time / (700 + i * 170) + i * 2.1;
+        const bx = Math.round(px + 8 + Math.cos(a) * (7 + i) + Math.sin(a * 2.3) * 1.5);
+        const by = Math.round(py - 1 + Math.sin(a) * 5 + Math.cos(a * 3.1));
+        ctx.fillStyle = '#141b1b'; ctx.fillRect(bx, by, 1, 1);
+        ctx.fillStyle = '#ffd23f'; ctx.fillRect(bx + 1, by, 1, 1);
+        if (Math.floor(time / 90 + i) % 2) { ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, by - 1, 1, 1); } // wings
+      }
+    });
+  } else if (theme === 'farm') {
+    // the wheel turns in the water at the shore (it stops while the fields wilt)
+    tap(-9, -20, 2 * T + 2, 2 * T + 4);
+    add(py + 12, (ctx, time) => {
+      // the lower part of the wheel is under water: only draw what is above the water line
+      const line = py + 9;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px - 9, py - 30, 34, line - (py - 30));
+      ctx.clip();
+      drawSprite(ctx, 'mill', px - 9, py - 20, 0, sleepy ? 0 : Math.floor(time / 200) % 3);
+      ctx.restore();
+      // foam where the wheel goes into the water (still while it stands still)
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 8; i++) {
+        const fx = px - 5 + i * 3 + (sleepy ? 0 : Math.floor(time / 150 + i) % 2);
+        ctx.fillRect(fx, line - (i % 2), 2, 1);
+      }
+    });
+  } else if (theme === 'village') {
+    tap(-4, -2, T + 8, T + 2);
+    add(py + 15, (ctx, time) => {
+      if (sleepy) { drawSprite(ctx, 'horseSleep', px - 4, py); drawZzz(ctx, px + 14, py - 4, time); return; }
+      drawSprite(ctx, 'horse', px - 4, py, 0, Math.floor(time / 700) % 3 === 2 ? 1 : 0, Math.floor(time / 7000) % 2 === 1);
+    });
+  } else if (theme === 'lake') {
+    tap(0, -12, T, T + 12);
+    add(py + 10, (ctx, time) => {
+      if (sleepy) { drawZzz(ctx, px + 6, py + 2, time); return; }
+      const into = (time + x * 977) % FISH_EVERY;
+      if (into < FISH_JUMP) {
+        const t = into / FISH_JUMP;
+        drawSprite(ctx, t < 0.5 ? 'fishUp' : 'fish', px, py - 2 - Math.sin(t * Math.PI) * 12, 0, 0, t >= 0.5);
+      }
+      // little rings on the water where it lives
+      const ring = into < FISH_JUMP + 600 ? 1 : (time % 2400 < 1200 ? 0.5 : 0);
+      if (ring) {
+        ctx.globalAlpha = ring;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px + 5, py + 11, 6, 1);
+        ctx.fillRect(px + 3, py + 10, 2, 1); ctx.fillRect(px + 11, py + 10, 2, 1);
+        ctx.globalAlpha = 1;
+      }
+    });
+  } else if (theme === 'mountain') {
+    tap(0, -12, T, T + 12);
+    add(py + 15, (ctx, time) => {
+      drawSprite(ctx, 'rockGrey', px, py + 1);
+      drawSprite(ctx, 'flag', px + 1, py - 11, 0, sleepy ? 0 : Math.floor(time / 160)); // hangs still while wilting
+    });
+  }
 }
 
 // Moves the animals a little. dt = seconds since last time.

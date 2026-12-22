@@ -161,8 +161,9 @@ function renderIsland() {
     ${journalCard()}
     <ul class="regions">${regions}</ul>
     <div class="card explain">
-      <p>🎁 <b>Tap a reward</b> on the island (like the bird nest) to see what it is for.</p>
+      <p>🎁 <b>Tap a reward or landmark</b> on the island (like the bird nest) to see what it is.</p>
       <p>✅ <b>Required tasks</b> make their region grow: more land, bigger trees, buildings…</p>
+      <p>🦝 <b>Big regions</b> get a landmark: something special moves in. It rests while its region wilts.</p>
       <p>🥀 <b>Missing them</b> costs health. The region wilts, weeds take over and your island friend gets sad. At 0 health you lose land.</p>
       <p>💚 Doing your tasks again heals everything.</p>
     </div>`;
@@ -241,7 +242,7 @@ function renderMore() {
     <h2>Credits</h2>
     <div class="card muted credits">
       <p>Island art: <a href="https://cupnooble.itch.io/sprout-lands-asset-pack" target="_blank" rel="noopener">Sprout Lands</a> by Cup Nooble (non-commercial use).</p>
-      <p>Extra trees, rocks, frog, parrot &amp; waterfall: <a href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noopener">Ninja Adventure</a> by Pixel-boy &amp; AAA (CC0).</p>
+      <p>Extra trees, rocks, frog, parrot, waterfall, raccoon, horse, fish, flag &amp; water mill: <a href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noopener">Ninja Adventure</a> by Pixel-boy &amp; AAA (CC0).</p>
     </div>
     <p class="footer muted">Discipline · made with 💪</p>`;
   $('#import-file').addEventListener('change', onImportFile);
@@ -295,7 +296,9 @@ function journalCard() {
 // Diary lines, newest first (animal lines only if you have animals).
 function diary() {
   const hasAnimals = scene.animals.length + scene.gone > 0;
-  return world.streak.events.filter(e => hasAnimals || e.emoji !== '🐾').reverse();
+  const events = world.streak.events.filter(e => hasAnimals || e.emoji !== '🐾');
+  // landmarks join in, sorted by day (sort keeps the order within one day)
+  return [...events, ...(world.landmarkEvents || [])].sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0).reverse();
 }
 
 let journalTimer = null;
@@ -601,9 +604,13 @@ function islandTap(e, wrap) {
   if (!hits.length) { bubble.hidden = true; return; }
   const r = hits[0].reward;
   const since = S.parseDay(r.day).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
-  bubble.innerHTML = `<b>${r.emoji} ${esc(r.name)}</b>
-    <span>For ${r.days} good days in a row · since ${since}</span>
-    ${r.sleepy ? '<span>💤 Asleep. 3 good days in a row wake it up.</span>' : ''}`;
+  bubble.innerHTML = r.landmark
+    ? `<b>${r.emoji} ${esc(r.name)}</b>
+      <span>Landmark of ${esc(r.category)} · since ${since}</span>
+      ${r.sleepy ? `<span>💤 Resting while ${esc(r.category)} wilts. Do its tasks to bring it back.</span>` : ''}`
+    : `<b>${r.emoji} ${esc(r.name)}</b>
+      <span>For ${r.days} good days in a row · since ${since}</span>
+      ${r.sleepy ? '<span>💤 Asleep. 3 good days in a row wake it up.</span>' : ''}`;
   bubble.hidden = false;
   // place it above the tap, but keep it inside the picture
   const wr = wrap.getBoundingClientRect();

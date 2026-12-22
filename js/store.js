@@ -434,9 +434,22 @@ export function healthStatus(h) {
   return { tier: 2, label: 'Overgrown', cls: 'bad' };
 }
 
+// Landmarks: when a region grows big, something special moves in (one per theme).
+// They stay while the region keeps its size, and doze off while it wilts.
+export const LANDMARK_GROWTH = 15; // about 2 weeks of one medium daily task
+export const LANDMARKS = {
+  forest:   { emoji: '🦝', name: 'Raccoon',     arrive: 'A raccoon moved into the forest',      leave: 'The raccoon left the forest' },
+  garden:   { emoji: '🐝', name: 'Beehive',     arrive: 'Bees moved into the flower garden',    leave: 'The bees left the flower garden' },
+  farm:     { emoji: '⚙️', name: 'Water mill',  arrive: 'A water mill was built by the fields', leave: 'The water mill fell apart' },
+  village:  { emoji: '🐴', name: 'Horse',       arrive: 'A horse joined the farmyard',          leave: 'The horse left the farmyard' },
+  lake:     { emoji: '🐟', name: 'Fish',        arrive: 'A fish now lives in the lake',         leave: 'The fish swam away' },
+  mountain: { emoji: '🚩', name: 'Summit flag', arrive: 'A flag now waves on the mountains',    leave: 'The flag on the mountains fell down' },
+};
+
 export function computeWorld(s = state, today = todayKey()) {
   const regions = {};
-  for (const c of s.categories) regions[c.id] = { growth: 0, health: 100 };
+  for (const c of s.categories) regions[c.id] = { growth: 0, health: 100, landmarkDay: null };
+  const landmarkEvents = []; // for the journal's diary
   const events = []; // misses, for the "while you were away" report
   const required = s.tasks.filter(t => t.kind === 'required');
 
@@ -493,6 +506,19 @@ export function computeWorld(s = state, today = todayKey()) {
         if (members.length) judgeGroup(members, day);
       }
     }
+    // 3) landmarks arrive (or leave) when a region gets big enough (or shrinks again)
+    for (const c of s.categories) {
+      const r = regions[c.id], L = LANDMARKS[c.theme];
+      if (!L) continue;
+      const big = r.growth >= LANDMARK_GROWTH - 1e-9;
+      if (big && !r.landmarkDay) {
+        r.landmarkDay = day;
+        landmarkEvents.push({ day, emoji: L.emoji, text: `${L.arrive} · ${c.name}` });
+      } else if (!big && r.landmarkDay) {
+        r.landmarkDay = null;
+        landmarkEvents.push({ day, emoji: '🍂', text: `${L.leave} · ${c.name}` });
+      }
+    }
   }
-  return { regions, events };
+  return { regions, events, landmarkEvents };
 }
