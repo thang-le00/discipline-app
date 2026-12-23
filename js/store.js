@@ -340,15 +340,17 @@ export const timesOn = (taskId, day, s = state) => sessionsOf(s, taskId, day).ma
 
 // Returns what you got ({ coins, factor, min }), or false if it didn't count (already done / weekly goal full).
 // min = how many minutes it took (only for timed tasks).
-export function completeTask(task, min = null) {
-  const day = todayKey();
+// day: today, or yesterday (to add something you forgot to tick); no other days.
+export const canEditDay = day => day === todayKey() || (day === addDays(todayKey(), -1) && day >= state.createdDay);
+export function completeTask(task, min = null, day = todayKey()) {
+  if (!canEditDay(day) || !activeOn(task, day)) return false;
   if (task.freq === 'daily' ? doneOn(task.id, day) : weekCount(state, task.id, day) >= task.target) return false;
   setDone(task.id, day, doneOn(task.id, day) + 1);
   const factor = timeFactor(task, min);
   const coins = Math.round(task.coins * factor);
   state.coins += coins;
   if (task.minutes && min) ((state.times[day] ??= {})[task.id] ??= []).push({ min, coins });
-  if (task.kind === 'required') checkVisits(task, day);
+  if (task.kind === 'required' && day === todayKey()) checkVisits(task, day); // visitors only come for today
   save();
   return { coins, factor, min };
 }
@@ -397,8 +399,8 @@ export function currentVisits(now = Date.now(), s = state) {
 }
 
 // Undo one completion from today.
-export function undoTask(task) {
-  const day = todayKey();
+export function undoTask(task, day = todayKey()) {
+  if (!canEditDay(day)) return false;
   const n = doneOn(task.id, day);
   if (!n) return false;
   setDone(task.id, day, n - 1);

@@ -20,6 +20,9 @@ let tab = ['today', 'island', 'shop', 'more'].includes(location.hash.slice(1)) ?
 let world = null;      // latest computed island state
 let scene = null;      // the prepared island picture (see island.js)
 let shownDay = S.todayKey();
+// Fixing yesterday: null = the Today page shows today; otherwise yesterday's date (see renderToday).
+let editDay = null;
+const viewDay = () => (editDay && editDay !== S.todayKey() && S.canEditDay(editDay) ? editDay : (editDay = null, S.todayKey()));
 
 // ---------- small UI helpers ----------
 
@@ -106,8 +109,10 @@ function streakHint(streak) {
 }
 
 function renderToday() {
-  const s = S.getState(), day = S.todayKey(), date = S.parseDay(day);
-  const tasks = S.activeTasks();
+  const s = S.getState(), day = viewDay(), date = S.parseDay(day), past = day !== S.todayKey();
+  const when = past ? 'yesterday' : 'today';
+  const yesterday = S.addDays(S.todayKey(), -1);
+  const tasks = S.activeTasks().filter(t => S.activeOn(t, day));
   const required = tasks.filter(t => t.kind === 'required');
   const bonus = tasks.filter(t => t.kind === 'bonus');
   const units = S.dailyUnits(day);
@@ -136,15 +141,18 @@ function renderToday() {
   }).join('');
 
   view.innerHTML = `
-    ${header(date.toLocaleDateString('en-US', { weekday: 'long' }), date.toLocaleDateString('en-US', { day: 'numeric', month: 'long' }))}
+    ${header(past ? 'Yesterday' : date.toLocaleDateString('en-US', { weekday: 'long' }), date.toLocaleDateString('en-US', { day: 'numeric', month: 'long' }))}
+    ${past ? `<div class="card edit-day"><span>✏️ <b>Fixing yesterday.</b> Tick what you did but forgot to enter.</span>
+      <button class="btn" data-action="edit-today">Back to today</button></div>` : ''}
     <div class="island-sentinel"></div>
     <button class="island-preview" data-go="island" aria-label="Open island"><canvas class="island-canvas wide"></canvas></button>
     <div class="card progress">
       <div class="streak-row"><span class="streak ${streak.todayGood ? 'lit' : ''}"><span class="flame">🔥</span><b>${streak.current}</b> day streak</span><span class="best">Best ${streak.best}</span></div>
       <div class="bar goal ${streak.todayGood ? 'good' : ''}"><i style="width:${pct}%"></i><em style="left:${S.GOOD_DAY * 100}%"></em></div>
-      <div class="progress-text sub"><span><b>${done}/${units.length}</b> required today</span><span>${done === units.length && units.length ? 'All done 🎉' : scoreText}</span></div>
-      ${streakHint(streak)}
+      <div class="progress-text sub"><span><b>${done}/${units.length}</b> required ${when}</span><span>${done === units.length && units.length ? 'All done 🎉' : scoreText}</span></div>
+      ${past ? '' : streakHint(streak)}
     </div>
+    ${!past && S.canEditDay(yesterday) ? '<button class="link-btn" data-action="edit-yesterday">✏️ Forgot to tick something yesterday?</button>' : ''}
     <h2>Required <small>grow your island</small></h2>
     ${groups || '<p class="empty">No required tasks yet.</p>'}
     <h2>Bonus <small>a few extra coins</small></h2>
@@ -496,6 +504,7 @@ function drawIslands(time = performance.now()) {
 
 function setTab(name) {
   tab = name;
+  editDay = null; // leaving the page ends fixing yesterday
   history.replaceState(null, '', `#${name}`);
   render();
   window.scrollTo(0, 0);
@@ -661,15 +670,17 @@ async function onImportFile(e) {
 const ACTIONS = {
   toggle(id) {
     const t = S.getState().tasks.find(t => t.id === id);
-    if (S.doneOn(id, S.todayKey())) { S.undoTask(t); react('sad'); render(); return; } // your character gets sad
+    if (S.doneOn(id, viewDay())) { S.undoTask(t, viewDay()); react('sad'); render(); return; } // your character gets sad
     finishTask(t);
   },
   plus(id) {
     const t = S.getState().tasks.find(t => t.id === id);
-    if (S.weekCount(S.getState(), t.id, S.todayKey()) >= t.target) return toast('Weekly goal already reached 💪');
+    if (S.weekCount(S.getState(), t.id, viewDay()) >= t.target) return toast('Weekly goal already reached 💪');
     finishTask(t);
   },
-  minus(id) { if (S.undoTask(S.getState().tasks.find(t => t.id === id))) react('sad'); render(); },
+  minus(id) { if (S.undoTask(S.getState().tasks.find(t => t.id === id), viewDay())) react('sad'); render(); },
+  'edit-yesterday': () => { editDay = S.addDays(S.todayKey(), -1); render(); window.scrollTo(0, 0); },
+  'edit-today': () => { editDay = null; render(); window.scrollTo(0, 0); },
   'new-task': () => openTaskSheet(null),
   journal: () => openJournal(),
   'view-reset': () => resetCamera(),
@@ -701,7 +712,9 @@ const ACTIONS = {
 
 // Ticks a task off. Timed tasks first ask how long it took.
 function finishTask(t) {
+  const day = viewDay();
   const done = min => {
+    if (day !== S.todayKey()) return finishYesterday(t, min, day);
     const wasGood = S.streakInfo().todayGood, visits = S.getState().visits.length;
     const got = S.completeTask(t, min);
     if (!got) return;
@@ -721,6 +734,19 @@ function finishTask(t) {
     },
   });
   form.min.focus();
+}
+
+// a forgotten task from yesterday: counts for yesterday (streak, growth, coins), no visitors
+function finishYesterday(t, min, day) {
+  const wasGood = S.streakInfo(S.getState(), day).todayGood;
+  const got = S.completeTask(t, min, day);
+  if (!got) return;
+  react('happy');
+  if (t.kind === 'required') sparkle(t.categoryId);
+  render();
+  const nowGood = S.streakInfo(S.getState(), day).todayGood;
+  toast(nowGood && !wasGood ? `Yesterday is a good day now 🔥 +${got.coins} 🪙` : `Added to yesterday · +${got.coins} 🪙`);
+  if (nowGood && !wasGood) $('.streak')?.classList.add('pop');
 }
 
 function celebrate(t, wasGood, visitsBefore, got) {
