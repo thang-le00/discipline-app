@@ -700,9 +700,19 @@ function islandTap(e, wrap) {
   bubbleTimer = setTimeout(() => { bubble.hidden = true; }, 5000);
 }
 
+// a double tap on the big island takes you back to Today (like a tap on the Today island opens it)
+let lastIslandTap = { time: 0, x: 0, y: 0 };
 view.addEventListener('click', e => {
   const wrap = e.target.closest('[data-island-tap]');
-  if (wrap) return islandTap(e, wrap);
+  if (wrap) {
+    const now = performance.now(), prev = lastIslandTap;
+    lastIslandTap = { time: now, x: e.clientX, y: e.clientY };
+    if (now - prev.time < 350 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 30) {
+      lastIslandTap.time = 0;
+      return setTab('today');
+    }
+    return islandTap(e, wrap);
+  }
   const el = e.target.closest('[data-action],[data-go]');
   if (!el) return;
   if (el.dataset.go) return setTab(el.dataset.go);
