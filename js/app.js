@@ -322,6 +322,72 @@ function diary() {
   return [...events, ...(world.landmarkEvents || [])].sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0).reverse();
 }
 
+// ---------- island history (in the journal) ----------
+// The island of any earlier day, drawn again from your task history (no screenshots needed).
+// Swipe or tap ◀ ▶ to go from day to day; ▶️ plays all days as a time-lapse.
+const HISTORY_STEP_MS = 250; // time-lapse speed: 4 days per second
+
+function islandHistory() {
+  const s = S.getState(), today = S.todayKey();
+  const days = [];
+  for (let d = s.createdDay; d <= today; d = S.addDays(d, 1)) days.push(d);
+  const frame = scene.box; // every day is shown in today's frame, so you see the island grow
+  const cache = new Map();  // a few prepared days (each picture takes some memory)
+  const dayOf = d => {
+    if (cache.has(d)) return cache.get(d);
+    const past = { ...s, items: s.items.filter(i => !i.day || i.day <= d) };
+    const w = S.computeWorld(past, d);
+    w.streak = S.streakInfo(past, d);
+    // visitors that came that day
+    w.visits = s.visits.filter(v => v.day === d).map(v => ({ ...v, until: v.at + S.VISIT_HOURS * 36e5,
+      count: s.visits.filter(x => x.categoryId === v.categoryId && x.at <= v.at).length }));
+    const events = [...w.streak.events, ...(w.landmarkEvents || [])].filter(e => e.day === d);
+    const done = Object.values(s.log[d] || {}).reduce((a, n) => a + n, 0);
+    const entry = { scene: buildScene(past, w, true), streak: w.streak.current, events, done };
+    cache.set(d, entry);
+    if (cache.size > 6) cache.delete(cache.keys().next().value);
+    return entry;
+  };
+
+  const box = $('.j-history', sheet), canvas = $('.history-canvas', box);
+  const play = $('[data-h=play]', box);
+  let i = days.length - 1, timer = null;
+  const fmt = d => S.parseDay(d).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+  const show = n => {
+    i = Math.max(0, Math.min(days.length - 1, n));
+    const d = days[i], e = dayOf(d);
+    $('.h-date b', box).textContent = d === today ? `Today · ${fmt(d)}` : fmt(d);
+    $('.h-date small', box).textContent = `Day ${i + 1} of ${days.length} · 🔥 ${e.streak}`;
+    $('[data-h=prev]', box).disabled = i === 0;
+    $('[data-h=next]', box).disabled = i === days.length - 1;
+    $('.h-note', box).textContent = e.events.length ? e.events.map(x => `${x.emoji} ${x.text}`).join(' · ')
+      : e.done ? `✅ ${e.done} task${e.done > 1 ? 's' : ''} done` : '😴 Nothing done';
+  };
+  const stop = () => { clearInterval(timer); timer = null; play.textContent = '▶️ Time-lapse'; };
+  const go = n => { stop(); show(n); };
+  $('[data-h=prev]', box).onclick = () => go(i - 1);
+  $('[data-h=next]', box).onclick = () => go(i + 1);
+  play.onclick = () => {
+    if (timer) return stop();
+    if (i === days.length - 1) show(0); // from the very first day
+    play.textContent = '⏸ Pause';
+    timer = setInterval(() => { if (i >= days.length - 1) stop(); else show(i + 1); }, HISTORY_STEP_MS);
+  };
+  // swipe: right = the day before, left = the day after
+  let startX = null;
+  canvas.addEventListener('pointerdown', e => { startX = e.clientX; });
+  canvas.addEventListener('pointerup', e => {
+    if (startX === null) return;
+    const dx = e.clientX - startX; startX = null;
+    if (Math.abs(dx) > 40) go(i + (dx > 0 ? -1 : 1));
+  });
+  show(i);
+  return {
+    draw(t, dt) { const e = dayOf(days[i]); updateScene(e.scene, Math.min(dt, 0.1)); drawScene(canvas, e.scene, t, frame); },
+    stop,
+  };
+}
+
 let journalTimer = null;
 function openJournal() {
   const s = S.getState(), st = world.streak, today = S.todayKey();
@@ -348,6 +414,17 @@ function openJournal() {
   sheet.innerHTML = `<div class="sheet-form journal">
     <div class="j-head"><h2>📖 Island journal</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
     <div class="j-stats">${stat(st.best, 'best streak')}${stat(st.goodDays, 'good days')}${stat(tasksDone, 'tasks done')}${stat(daysOnIsland, daysOnIsland === 1 ? 'day here' : 'days here')}</div>
+    <h3>Island history</h3>
+    <div class="j-history">
+      <canvas class="history-canvas"></canvas>
+      <div class="h-controls">
+        <button type="button" class="icon-btn" data-h="prev" aria-label="Day before">◀</button>
+        <div class="h-date"><b></b><small></small></div>
+        <button type="button" class="icon-btn" data-h="next" aria-label="Day after">▶</button>
+        <button type="button" class="h-play" data-h="play">▶️ Time-lapse</button>
+      </div>
+      <p class="h-note"></p>
+    </div>
     <h3>Rewards</h3>
     <ul class="j-rewards">${rewards}</ul>
     <h3>Diary</h3>
@@ -355,14 +432,18 @@ function openJournal() {
       : '<p class="empty">Nothing written yet.</p>'}
   </div>`;
   const canvases = [...sheet.querySelectorAll('canvas[data-reward]')];
+  const history = islandHistory();
+  let lastT = performance.now();
   const draw = () => {
     const t = performance.now();
     for (const c of canvases) drawRewardPreview(c, c.dataset.reward, t, 'silhouette' in c.dataset);
+    history.draw(t, (t - lastT) / 1000);
+    lastT = t;
     journalTimer = requestAnimationFrame(draw);
   };
   draw();
   $('[data-close]', sheet).onclick = () => sheet.close();
-  sheet.addEventListener('close', () => cancelAnimationFrame(journalTimer), { once: true });
+  sheet.addEventListener('close', () => { cancelAnimationFrame(journalTimer); history.stop(); }, { once: true });
   sheet.showModal();
 }
 

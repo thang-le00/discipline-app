@@ -302,7 +302,8 @@ export function findSpot(state, world, type, seed) {
 
 const animalMemory = new Map(); // keeps animals where they are when the scene is rebuilt
 
-export function buildScene(state, world) {
+// past = true: a picture of an earlier day (island history), with its own animals
+export function buildScene(state, world, past = false) {
   const { grid, box, extras } = layout(state.categories, world);
   const worst = Math.min(100, ...Object.values(world.regions).map(r => r.health));
   const at = (x, y) => grid[y]?.[x];
@@ -370,7 +371,7 @@ export function buildScene(state, world) {
 
   const addThing = (name, x, y, dry, key) => {
     if (ANIMALS[name]) {
-      const mem = animalMemory.get(key);
+      const mem = past ? null : animalMemory.get(key);
       const home = { x: x * T + 8, y: y * T + 15 };
       animals.push(mem ? Object.assign(mem, { home, dry }) : { key, name, home, px: home.x, py: home.y, target: null, wait: Math.random() * 3, flip: hash(x, y, 13) < 0.5, dry });
       return;
@@ -528,7 +529,7 @@ export function buildScene(state, world) {
     regionSpots[c.id] = { x: t.x * T + 8, y: t.y * T + 8 };
   }
 
-  return { box, ground, water, murk, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier,
+  return { past, box, ground, water, murk, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier,
     asleep: staying.filter(a => a.sleep).length, gone: gone.size, hotspots, regionSpots };
 }
 
@@ -687,7 +688,7 @@ function horsePose(time) {
 // Moves the animals a little. dt = seconds since last time.
 export function updateScene(scene, dt) {
   for (const a of scene.animals) {
-    animalMemory.set(a.key, a);
+    if (!scene.past) animalMemory.set(a.key, a);
     const spec = ANIMALS[a.name];
     if (a.sleep) continue; // sleeping animals don't move
     if (a.wait > 0) { a.wait -= dt; continue; }
@@ -836,24 +837,28 @@ function drawRegionSparkles(ctx, scene, time) {
 // Draws one picture of the island. `time` is in milliseconds.
 const FULL_HEIGHT = 200; // the Today island card's height before it shrinks (css/style.css)
 
-export function drawScene(canvas, scene, time) {
+// frame: optional { x, y, size } in tiles = the area to show (the island history keeps
+// today's frame for every day, so you see the island grow); it then ignores your zoom.
+export function drawScene(canvas, scene, time, frame = null) {
   const { box } = scene;
   const W = box.size * T, bx = box.x * T, by = box.y * T;
   const cw = canvas.clientWidth, ch = canvas.clientHeight;
   if (!cw || !ch) return; // not on screen
+  const fb = frame || box, FW = fb.size * T;
+  const cam = frame ? { zoom: 1, cx: null, cy: null, home: null } : camera;
   // How big the island is drawn (k = screen pixels per island pixel):
   // zoom 1 = the whole island fits; the Today card measures by its full height (FULL_HEIGHT),
   // so when it shrinks while scrolling, the picture just gets cut at the top and bottom.
-  const fit = canvas.classList.contains('wide') ? FULL_HEIGHT / W : Math.min(cw, ch) / W;
-  camera.home = { cx: bx + W / 2, cy: by + W / 2 };
-  camera.zoom = Math.min(MAX_ZOOM, Math.max(1, camera.zoom));
-  const k = fit * camera.zoom;
+  const fit = canvas.classList.contains('wide') ? FULL_HEIGHT / FW : Math.min(cw, ch) / FW;
+  cam.home = { cx: fb.x * T + FW / 2, cy: fb.y * T + FW / 2 };
+  cam.zoom = Math.min(MAX_ZOOM, Math.max(1, cam.zoom));
+  const k = fit * cam.zoom;
   // keep the middle of the picture on the island (you can't drag it away)
-  if (camera.cx !== null) {
-    camera.cx = Math.min(bx + W, Math.max(bx, camera.cx));
-    camera.cy = Math.min(by + W, Math.max(by, camera.cy));
+  if (cam.cx !== null) {
+    cam.cx = Math.min(bx + W, Math.max(bx, cam.cx));
+    cam.cy = Math.min(by + W, Math.max(by, cam.cy));
   }
-  const cx = camera.cx ?? camera.home.cx, cy = camera.cy ?? camera.home.cy;
+  const cx = cam.cx ?? cam.home.cx, cy = cam.cy ?? cam.home.cy;
   canvas._view = { k, cx, cy }; // for taps and fingers (see camera.js)
   // drawn at the phone's real resolution, so zoomed pixel art stays sharp
   const dpr = window.devicePixelRatio || 1;
@@ -888,10 +893,10 @@ export function drawScene(canvas, scene, time) {
       const s = SPR[key];
       drawSprite(ctx, key, a.px - s.w / 2, a.py - s.h + 1, 0, Math.floor(time / (moving ? 160 : 450)), a.flip);
     } })),
-    { sort: C * T + 14, draw: () => drawCharacter(ctx, scene.mascot, C * T + 8, C * T + 14, scene.mood, Math.floor(time / 500), reactionAt(time)) },
+    { sort: C * T + 14, draw: () => drawCharacter(ctx, scene.mascot, C * T + 8, C * T + 14, scene.mood, Math.floor(time / 500), scene.past ? null : reactionAt(time)) },
   ];
   things.sort((a, b) => a.sort - b.sort);
   for (const t of things) t.draw();
-  drawRegionSparkles(ctx, scene, time); // on top of everything
+  if (!scene.past) drawRegionSparkles(ctx, scene, time); // on top of everything (not in the island history)
   ctx.restore();
 }

@@ -470,7 +470,7 @@ export function buyItem(type, spot) {
   const def = CATALOG.find(i => i.type === type);
   if (!def || !spot || state.coins < def.price) return false;
   state.coins -= def.price;
-  state.items.push({ id: uid(), type, x: spot.x, y: spot.y });
+  state.items.push({ id: uid(), type, x: spot.x, y: spot.y, day: todayKey() }); // day: for the island history
   save();
   return true;
 }
