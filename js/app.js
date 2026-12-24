@@ -63,14 +63,13 @@ function taskRow(t, day, emoji) {
   const over = t.deadline && isToday && !S.doneOn(t.id, day) && S.isLate(t);
   const deadline = !t.deadline ? '' : late ? ` · <span class="late">⏰ late, ${S.LATE_FACTOR * 100}%</span>`
     : over ? ` · <span class="late">⏰ ${t.deadline} passed</span>` : ` · ⏰ by ${t.deadline}`;
-  const partNow = t.freq === 'daily' && S.partialOn(t.id, day);
-  const meta = `${emoji ? `${emoji} ` : ''}<span class="diff ${t.difficulty}">${diff.label}</span>${often} · +${t.coins} 🪙${time}${deadline}${partNow ? ` · <span class="part">${partNow * 100}% done</span>` : ''}`;
+  const meta = `${emoji ? `${emoji} ` : ''}<span class="diff ${t.difficulty}">${diff.label}</span>${often} · +${t.coins} 🪙${time}${deadline}`;
   if (t.freq === 'daily') {
     const done = !!S.doneOn(t.id, day), part = S.partialOn(t.id, day);
-    // a partly done task: the circle fills like a little pie (hold the circle to choose)
+    // a partly done task: the circle fills up like water, with the number inside (hold the circle to choose)
     return `<li class="task ${t.kind} ${done ? 'done' : ''} ${part ? 'partial' : ''}">
       <button class="check" data-action="toggle" data-id="${t.id}" data-hold="partial" aria-label="Mark done (hold: partly done)"
-        ${part ? `style="--part:${part * 360}deg"` : ''}>${done ? CHECK : ''}</button>
+        ${part ? `style="--lvl:${part * 100}%"` : ''}>${done ? CHECK : part ? `<span class="pct">${part * 100}</span>` : ''}</button>
       <div class="t-body" data-action="toggle" data-id="${t.id}">
         <div class="t-title">${esc(t.title)}</div><div class="t-meta">${meta}</div>
       </div>
