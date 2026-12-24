@@ -526,13 +526,14 @@ export const CATALOG = [
   { type: 'autumn',    name: 'Autumn tree',         price: 250, sprite: 'autumn',      place: 'land' },
   { type: 'snowtree',  name: 'Snowy tree',          price: 250, sprite: 'snowTree',    place: 'land' },
   { type: 'cow',       name: 'Cow',                 price: 300, sprite: 'cow',         place: 'land' },
-  { type: 'coop',      name: 'Chicken coop',        price: 400, sprite: 'coop',        place: 'land' },
+  { type: 'coop',      name: 'Chicken coop',        price: 400, sprite: 'coop',        place: 'land', once: true },
 ];
 
 // Buys an item and puts it at spot {x, y} (found by island.js).
 export function buyItem(type, spot) {
   const def = CATALOG.find(i => i.type === type);
   if (!def || !spot || state.coins < def.price) return false;
+  if (def.once && state.items.some(i => i.type === type)) return false; // e.g. only one chicken coop
   state.coins -= def.price;
   state.items.push({ id: uid(), type, x: spot.x, y: spot.y, day: todayKey() }); // day: for the island history
   save();

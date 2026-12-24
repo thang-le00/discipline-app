@@ -223,7 +223,8 @@ function renderShop() {
       <canvas class="sprite-preview" data-sprite="${def.sprite}"></canvas>
       <b>${def.name}</b>
       <small class="muted">${[def.place === 'water' && 'Goes on water', owned && `You have ${owned}`].filter(Boolean).join(' · ') || '&nbsp;'}</small>
-      <button class="btn buy" data-action="buy" data-id="${def.type}" ${missing > 0 ? 'disabled' : ''}>${missing > 0 ? `🪙 ${def.price}` : `Buy · ${def.price}`}</button>
+      ${def.once && owned ? '<button class="btn buy" disabled>On your island ✓</button>'
+        : `<button class="btn buy" data-action="buy" data-id="${def.type}" ${missing > 0 ? 'disabled' : ''}>${missing > 0 ? `🪙 ${def.price}` : `Buy · ${def.price}`}</button>`}
     </li>`;
   }).join('');
   view.innerHTML = `

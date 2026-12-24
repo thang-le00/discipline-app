@@ -22,6 +22,7 @@ const PER = 2;           // growth needed for each bigger stage on a tile
 const FREE = 4;          // land tiles every region gets for free
 const BASE_R = 2.6;      // radius of the starting island
 const FAST = 25;          // tiles that come at full speed; after that land grows more and more slowly
+const CAMPFIRE_TILES = 20;  // forest tiles (on top of the free ones) before the campfire appears
 const BLUR = 2;         // how far wilting fades into neighbours (in rounds of smoothing)
 
 // What each region theme shows at stage 1..4 (a list = pick one at random).
@@ -225,6 +226,19 @@ function layout(categories, world) {
   }
   extras.landmarks = landmarks;
 
+  // cozy decorations that come with the island's size (not rewards, they stay):
+  // a campfire in the forest, in a little clearing right next to its path, with two logs to sit on
+  const forest = categories.find(c => c.theme === 'forest');
+  if (forest && order.get(forest.id).filter(t => t.land).length >= FREE + CAMPFIRE_TILES) {
+    const clear = t => t && t.land && free(t) && !t.landmarkSpace && !t.pond;
+    const spot = order.get(forest.id).find(t => t.dist >= 4 && pathDistance(t) > 1.5 && pathDistance(t) < 2.6
+      && [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => clear(grid[t.y + dy]?.[t.x + dx]))));
+    if (spot) {
+      extras.campfire = { x: spot.x, y: spot.y };
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) grid[spot.y + dy][spot.x + dx].clearing = true;
+    }
+  }
+
   // smooth the dryness so wilting fades into neighbouring regions:
   // first spread it 1 tile outwards (so the core stays fully wilted), then soften the edge
   const around = (f, x, y, fn) => {
@@ -405,6 +419,7 @@ export function buildScene(state, world, past = false) {
   const animals = [];   // things that walk
   const blocked = new Set([`${C},${C}`]);
   const coops = [];
+  const boughtCoop = state.items.find(i => i.type === 'coop');
 
   const addThing = (name, x, y, dry, key) => {
     if (ANIMALS[name]) {
@@ -414,7 +429,7 @@ export function buildScene(state, world, past = false) {
       return;
     }
     if (name === 'coop') {
-      if (coops.some(c => Math.hypot(c.x - x, c.y - y) < 3)) name = 'chicken';
+      if (boughtCoop ? key !== boughtCoop.id : coops.length) name = 'chicken'; // only one coop on the island
       else coops.push({ x, y });
       if (name === 'chicken') return addThing(name, x, y, dry, key);
     }
@@ -439,7 +454,7 @@ export function buildScene(state, world, past = false) {
     }
     if (t.home && !(x === C && y === C)) continue;
     if (x === C && y === C) continue; // character, drawn separately
-    if (t.rewardPond || t.rewardTile || t.mini || t.landmark || t.landmarkSpace) continue; // reward + landmark tiles draw their own things
+    if (t.rewardPond || t.rewardTile || t.mini || t.landmark || t.landmarkSpace || t.clearing) continue; // reward + landmark tiles draw their own things
     if (t.pond) {
       const name = regionSprite(t);
       if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
@@ -450,6 +465,15 @@ export function buildScene(state, world, past = false) {
     // neglected land gets weeds
     if (!name && t.tier > 0 && hash(x, y, 4) < (t.tier === 1 ? 0.3 : 0.55)) name = hash(x, y, 5) < 0.5 ? 'tuft' : 'tuft2';
     if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
+  }
+
+  const fire = extras.campfire;
+  if (fire) {
+    const { x, y } = fire;
+    addThing('log', x - 1, y, 0, 'fire-log1');
+    addThing('log', x + 1, y, 0, 'fire-log2');
+    blocked.add(`${x},${y}`);
+    objects.push({ sort: y * T + 15, draw: (ctx, time) => drawSprite(ctx, 'campfire', x * T, y * T, 0, Math.floor(time / 180)) });
   }
 
   // streak rewards (hotspots = where you can tap them for a little info bubble)

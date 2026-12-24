@@ -102,6 +102,7 @@ export const SPR = {
   flag:         { sheet: 'flag', x: 0, y: 0, w: 16, h: 16, frames: 4 },
   mill:         { sheet: 'mill', x: 0, y: 0, w: 34, h: 36, frames: 3 },
   hive:         { sheet: 'hive', x: 0, y: 0, w: 12, h: 14 },
+  campfire:     { sheet: 'campfire', x: 0, y: 0, w: 16, h: 16, frames: 3 },
   // Ninja Adventure
   cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
   roundTree: { sheet: 'ninja', x: 48,  y: 288, w: 48, h: 48 },
@@ -226,6 +227,50 @@ const HIVE = [
   '.oyyyyyyydo.',
   '..oooooooo..',
 ];
+// The campfire too: a ring of stones, crossed logs and a flame (3 frames side by side).
+const FIRE_BASE = [
+  '.....rfyyfr.....',
+  '..kS.obyyblo.Sk.',
+  '.kSsolbllbllosSk',
+  '.ksooblbblloosk.',
+  '.kSSsSoooosSSsk.',
+  '..kkkkkkkkkkkk..',
+];
+const FLAMES = [[
+  '................',
+  '........r.......',
+  '.......rr.......',
+  '.......rfr......',
+  '......rffr..r...',
+  '..r...rfyfr.r...',
+  '..rr.rffyffrr...',
+  '...rrffyyyffr...',
+  '...rffyywyyfr...',
+  '....rfywwwyfr...',
+], [
+  '................',
+  '................',
+  '.......r........',
+  '......rr...r....',
+  '......rfr..r....',
+  '...r.rffr.rr....',
+  '...rrffyfrfr....',
+  '....rfyyyffr....',
+  '...rffyywyfr....',
+  '...rfyywwyfr....',
+], [
+  '.........r......',
+  '........rr......',
+  '........rfr.....',
+  '.r.....rffr.....',
+  '.rr....rfyfr....',
+  '..rr..rffyfr....',
+  '...rrrfyyyfrr...',
+  '...rffyyyyyfr...',
+  '...rfyywwyyfr...',
+  '....rfywwwyfr...',
+]];
+const FIRE = FLAMES[0].map((_, y) => FLAMES.map(f => f[y]).join('')).concat(FIRE_BASE.map(row => row.repeat(3)));
 function pixelSheet(rows, colors) {
   const c = document.createElement('canvas');
   c.width = rows[0].length;
@@ -278,6 +323,8 @@ export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) =
   sheets.horseSleep = [horse, horse, horse];
   const hive = pixelSheet(HIVE, { o: '#3b2418', y: '#e8b04a', l: '#f6d98a', d: '#b07a2a', h: '#141b1b' });
   sheets.hive = [hive, hive, hive];
+  const fire = pixelSheet(FIRE, { r: '#d9482b', f: '#f59a2f', y: '#ffd84a', w: '#fff6c4', o: '#3b2418', b: '#7a4a2a', l: '#b07a45', k: '#4a4e57', s: '#8a8f98', S: '#c3c8cf' });
+  sheets.campfire = [fire, fire, fire];
 });
 
 // A sleeping copy of the first picture of a sheet, with the eyes painted closed.
