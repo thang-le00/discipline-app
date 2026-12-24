@@ -121,6 +121,7 @@ function exampleState() {
     seenRewards: [],    // streak rewards whose popup was shown
     times: {},          // timed tasks: how long each session took, { day: { taskId: [{ min, coins }] } }
     visits: [],         // landmark visits: { day, at (time in ms), categoryId }
+    partial: {},        // daily tasks done partly: { day: { taskId: { p, coins } } }
     log: {}, // { "2026-12-21": { taskId: timesDone } }
   };
 }
@@ -137,6 +138,7 @@ function normalize(s) {
   s.mascot ??= 'puppy';
   s.seenRewards ??= [];
   s.visits ??= [];
+  s.partial ??= {}; // daily tasks done partly: { day: { taskId: { p: 0.25 | 0.5 | 0.75, coins } } }
   for (const t of s.tasks) if (!DIFFICULTY[t.difficulty]) t.difficulty = 'medium'; // older tasks
   s.coins = Number(s.coins) || 0;
   s.lastSeenDay ??= todayKey();
@@ -187,9 +189,36 @@ export function groupFor(s, t) {
   return (s.groups || []).find(g => g.id === t.groupId && g.freq === t.freq) || null;
 }
 
+// ---------- partly done (daily tasks) ----------
+// Hold the circle to say "25 / 50 / 75 % done". It counts fully toward a good day, but the reward
+// (coins and growth) is smaller on purpose and not shown: 75% → 50%, 50% → 25%, 25% → nothing.
+export const PARTIAL_STEPS = [0.25, 0.5, 0.75];
+const PARTIAL_REWARD = { 0.25: 0, 0.5: 0.25, 0.75: 0.5 };
+export const partialOn = (taskId, day, s = state) => (s.log[day]?.[taskId] ? 0 : s.partial?.[day]?.[taskId]?.p || 0);
+function clearPartial(taskId, day) {
+  const e = state.partial[day]?.[taskId];
+  if (!e) return;
+  state.coins -= e.coins; // give back what the partial step gave
+  delete state.partial[day][taskId];
+  if (!Object.keys(state.partial[day]).length) delete state.partial[day];
+}
+// p = 0 removes it. Returns true if it changed.
+export function setPartial(task, p, day = todayKey()) {
+  if (task.freq !== 'daily' || !canEditDay(day) || !activeOn(task, day) || (p && !PARTIAL_STEPS.includes(p))) return false;
+  if (doneOn(task.id, day)) undoTask(task, day); // it was fully done: now only partly
+  clearPartial(task.id, day);
+  if (p) {
+    const coins = Math.round(task.coins * PARTIAL_REWARD[p]);
+    (state.partial[day] ??= {})[task.id] = { p, coins };
+    state.coins += coins;
+  }
+  save();
+  return true;
+}
+
 // How much of a task is done (0..1): today for daily tasks, this week for weekly ones.
 export function progressOf(s, t, day) {
-  if (t.freq === 'daily') return (s.log[day]?.[t.id] || 0) > 0 ? 1 : 0;
+  if (t.freq === 'daily') return (s.log[day]?.[t.id] || 0) > 0 ? 1 : partialOn(t.id, day, s);
   return Math.min(1, periodCount(s, t, day) / t.target);
 }
 
@@ -211,7 +240,7 @@ export function dailyUnits(day, s = state) {
   const units = [];
   for (const t of s.tasks) {
     if (t.kind !== 'required' || t.freq !== 'daily' || !activeOn(t, day) || groupFor(s, t)) continue;
-    const p = (s.log[day]?.[t.id] || 0) > 0 ? 1 : 0;
+    const p = (s.log[day]?.[t.id] || 0) > 0 ? 1 : partialOn(t.id, day, s);
     units.push({ done: p === 1, progress: p, weight: weightOf(t) });
   }
   for (const g of (s.groups || []).filter(g => g.freq === 'daily')) {
@@ -376,6 +405,7 @@ export const canEditDay = day => day === todayKey() || (day === addDays(todayKey
 export function completeTask(task, min = null, day = todayKey(), lateYesterday = false) {
   if (!canEditDay(day) || !activeOn(task, day)) return false;
   if (task.freq === 'daily' ? doneOn(task.id, day) : periodCount(state, task, day) >= task.target) return false;
+  if (task.freq === 'daily') clearPartial(task.id, day); // finished it after all: the full reward instead
   setDone(task.id, day, doneOn(task.id, day) + 1);
   const late = !!task.deadline && (day === todayKey() ? isLate(task) : lateYesterday);
   const factor = timeFactor(task, min) * (late ? LATE_FACTOR : 1);
@@ -610,6 +640,10 @@ export function computeWorld(s = state, today = todayKey()) {
         const worth = sessionWorth(s, t, day, n); // timed tasks that took too long count a bit less
         r.growth += RULES.GROWTH * weightOf(t) * worth;
         r.health = Math.min(100, r.health + RULES.HEAL * weightOf(t) * worth);
+      } else if (r && t.freq === 'daily' && activeOn(t, day)) {
+        const worth = PARTIAL_REWARD[partialOn(t.id, day, s)] || 0; // partly done: a little growth
+        r.growth += RULES.GROWTH * weightOf(t) * worth;
+        r.health = Math.min(100, r.health + RULES.HEAL * weightOf(t) * worth);
       }
     }
     // 2) once a day is over, missed required tasks hurt
@@ -619,7 +653,7 @@ export function computeWorld(s = state, today = todayKey()) {
       const counts = t => activeOn(t, day) && (t.freq === 'daily' || (day === periodEnd(t, day) && t.createdDay <= periodStart(t, day)));
       for (const t of required) {
         if (!counts(t) || groupFor(s, t)) continue;
-        if (t.freq === 'daily' && !log[t.id]) miss(t, day, 1);
+        if (t.freq === 'daily' && !log[t.id]) miss(t, day, 1 - partialOn(t.id, day, s)); // partly done: partly missed
         else if (t.freq !== 'daily') miss(t, day, t.target - periodCount(s, t, day));
       }
       for (const g of s.groups || []) {

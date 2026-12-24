@@ -356,3 +356,12 @@ dialog#sheet { overflow-y: auto; }
 .t-meta .late { color: #ff8a7a; }
 .hidden-link { opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility .6s; }
 .hidden-link.shown { opacity: 1; visibility: visible; }
+
+/* partly done: the circle fills like a pie; hold it to choose 25 / 50 / 75 % */
+.check[data-hold] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.task.partial .check { background: conic-gradient(var(--accent) var(--part), transparent 0); border-color: var(--accent); }
+.task.bonus.partial .check { background: conic-gradient(var(--gold) var(--part), transparent 0); border-color: var(--gold); }
+.t-meta .part { color: var(--accent); }
+.part-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+.part-choices .btn { font-size: 18px; padding: 14px 0; }
+.part-choices .btn.on { background: var(--accent); color: #0f1f14; }

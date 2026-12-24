@@ -63,11 +63,14 @@ function taskRow(t, day, emoji) {
   const over = t.deadline && isToday && !S.doneOn(t.id, day) && S.isLate(t);
   const deadline = !t.deadline ? '' : late ? ` · <span class="late">⏰ late, ${S.LATE_FACTOR * 100}%</span>`
     : over ? ` · <span class="late">⏰ ${t.deadline} passed</span>` : ` · ⏰ by ${t.deadline}`;
-  const meta = `${emoji ? `${emoji} ` : ''}<span class="diff ${t.difficulty}">${diff.label}</span>${often} · +${t.coins} 🪙${time}${deadline}`;
+  const partNow = t.freq === 'daily' && S.partialOn(t.id, day);
+  const meta = `${emoji ? `${emoji} ` : ''}<span class="diff ${t.difficulty}">${diff.label}</span>${often} · +${t.coins} 🪙${time}${deadline}${partNow ? ` · <span class="part">${partNow * 100}% done</span>` : ''}`;
   if (t.freq === 'daily') {
-    const done = !!S.doneOn(t.id, day);
-    return `<li class="task ${t.kind} ${done ? 'done' : ''}">
-      <button class="check" data-action="toggle" data-id="${t.id}" aria-label="Mark done">${done ? CHECK : ''}</button>
+    const done = !!S.doneOn(t.id, day), part = S.partialOn(t.id, day);
+    // a partly done task: the circle fills like a little pie (hold the circle to choose)
+    return `<li class="task ${t.kind} ${done ? 'done' : ''} ${part ? 'partial' : ''}">
+      <button class="check" data-action="toggle" data-id="${t.id}" data-hold="partial" aria-label="Mark done (hold: partly done)"
+        ${part ? `style="--part:${part * 360}deg"` : ''}>${done ? CHECK : ''}</button>
       <div class="t-body" data-action="toggle" data-id="${t.id}">
         <div class="t-title">${esc(t.title)}</div><div class="t-meta">${meta}</div>
       </div>
@@ -538,7 +541,7 @@ function openSheet(html, { onSave, onDelete } = {}) {
   sheet.innerHTML = `<form class="sheet-form">${html}
     <div class="row">
       <button type="button" class="btn" data-close>Cancel</button>
-      <button type="submit" class="btn primary">Save</button>
+      ${onSave ? '<button type="submit" class="btn primary">Save</button>' : ''}
     </div>
     ${onDelete ? '<button type="button" class="btn danger wide" data-delete>Delete</button>' : ''}
   </form>`;
@@ -745,6 +748,49 @@ const ACTIONS = {
     if (confirm('Delete ALL your data and start over? This cannot be undone.')) { S.resetAll(); render(); toast('Fresh start 🌱'); }
   },
 };
+
+// ---------- partly done ----------
+// Hold a daily task's circle: choose 25 / 50 / 75 %. A little motivating message, a different one each time.
+const CHEERS = [
+  '(ง •̀_•́)ง Keep going!', '٩(◕‿◕)۶ Nice start!', '(๑•̀ㅂ•́)و✧ You got this!', 'ヾ(＾∇＾) Every bit counts!',
+  '(｀・ω・´) Step by step!', '( •̀ ω •́ )✧ Almost there!', 'ᕦ(ò_óˇ)ᕤ Strong!', '(＾▽＾) Good progress!',
+  'o(≧▽≦)o Don\'t stop now!', '(っ˘ω˘ς) Little by little!', '＼(＾▽＾)／ Look at you go!', '(ﾉ◕ヮ◕)ﾉ*:・ﾟ✧ Keep it up!',
+];
+let lastCheer = -1;
+function cheer() {
+  let i; do i = Math.floor(Math.random() * CHEERS.length); while (i === lastCheer && CHEERS.length > 1);
+  lastCheer = i;
+  toast(CHEERS[i]);
+}
+function openPartial(id) {
+  const t = S.getState().tasks.find(t => t.id === id), day = viewDay();
+  if (!t || t.freq !== 'daily') return;
+  const now = S.partialOn(id, day);
+  openSheet(`
+    <h2>${esc(t.title)}</h2>
+    <p class="muted">How much did you do?</p>
+    <div class="part-choices">${S.PARTIAL_STEPS.map(p => `<button type="button" class="btn ${p === now ? 'on' : ''}" data-part="${p}">${p * 100}%</button>`).join('')}</div>
+    ${now ? '<button type="button" class="btn wide" data-part="0">Not started</button>' : ''}`, {});
+  for (const b of sheet.querySelectorAll('[data-part]')) b.onclick = () => {
+    const p = Number(b.dataset.part);
+    sheet.close();
+    if (!S.setPartial(t, p, day)) return;
+    if (p) { react('happy'); cheer(); } else react('sad');
+    render();
+  };
+}
+// holding a daily circle for half a second opens the choice (a normal tap still ticks it off)
+let holdTimer = null, held = false;
+view.addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-hold=partial]');
+  if (!b) return;
+  held = false;
+  holdTimer = setTimeout(() => { held = true; navigator.vibrate?.(15); openPartial(b.dataset.id); }, 450);
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) view.addEventListener(ev, () => clearTimeout(holdTimer), true);
+window.addEventListener('scroll', () => clearTimeout(holdTimer), { passive: true });
+view.addEventListener('click', e => { if (held && e.target.closest('[data-hold=partial]')) { e.stopPropagation(); e.preventDefault(); held = false; } }, true);
+view.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold=partial]')) e.preventDefault(); });
 
 // Ticks a task off. Timed tasks first ask how long it took.
 function finishTask(t) {
