@@ -19,6 +19,8 @@ const PAL = {
 export const CHARACTERS = [
   {
     id: 'puppy', name: 'Mochi', about: 'a fluffy puppy',
+    happy: [[5, 4, 'w'], [4, 4, 'k'], [5, 3, 'k'], [6, 4, 'k'], [6, 7, 'k'], [7, 7, 'P']],
+    sad: [[5, 5, 'b'], [7, 8, 'k']],
     half: [
       '....oooo',
       '...owwww',
@@ -39,6 +41,8 @@ export const CHARACTERS = [
   },
   {
     id: 'imp', name: 'Nyx', about: 'a tiny devil',
+    happy: [[4, 5, 'd'], [5, 5, 'k'], [4, 6, 'k'], [5, 6, 'd'], [6, 6, 'k'], [5, 8, 'o'], [6, 8, 'P'], [6, 9, 'o'], [7, 9, 'o']],
+    sad: [[4, 7, 'b'], [6, 8, 'd'], [7, 8, 'P'], [6, 9, 'P']],
     half: [
       '...o....',
       '..ovo...',
@@ -59,6 +63,8 @@ export const CHARACTERS = [
   },
   {
     id: 'frog', name: 'Pip', about: 'a happy frog',
+    happy: [[2, 2, 'w'], [3, 2, 'k'], [4, 2, 'w'], [2, 3, 'k'], [3, 3, 'w'], [4, 3, 'k'], [5, 6, 'o']],
+    sad: [[2, 2, 'w'], [3, 2, 'w'], [4, 2, 'w'], [2, 3, 'w'], [2, 4, 'b'], [5, 8, 'o']],
     half: [
       '........',
       '..ooo...',
@@ -78,6 +84,8 @@ export const CHARACTERS = [
   },
   {
     id: 'cat', name: 'Tofu', about: 'a sleepy cat',
+    happy: [[3, 6, 'r'], [4, 6, 'k'], [3, 7, 'k'], [4, 7, 'r'], [5, 7, 'k'], [6, 9, 'k'], [7, 10, 'k']],
+    sad: [[3, 8, 'b'], [7, 10, 'k'], [6, 11, 'k']],
     half: [
       '.o......',
       '.oo.....',
@@ -114,10 +122,16 @@ function build(rows) {
   return c;
 }
 
-export function characterCanvas(id) {
+// face: null = normal, 'happy' = smiling (just ticked a task), 'sad' = sad (just undid one)
+export function characterCanvas(id, face = null) {
   const ch = CHARACTERS.find(c => c.id === id) || CHARACTERS[0];
-  if (!cache.has(ch.id)) cache.set(ch.id, build(ch.half));
-  return cache.get(ch.id);
+  const key = face ? `${ch.id}:${face}` : ch.id;
+  if (!cache.has(key)) {
+    const rows = ch.half.map(r => [...r.padEnd(8, '.')]);
+    for (const [x, y, colour] of (face && ch[face]) || []) rows[y][x] = colour;
+    cache.set(key, build(rows.map(r => r.join(''))));
+  }
+  return cache.get(key);
 }
 
 // Little speech bubbles: happy (heart), meh (...), sad (rain drop).
@@ -175,7 +189,7 @@ function bubbleCanvas(tier) { // tier 0..2, or 'happy' / 'sad'
 // Draws the character standing with its feet at (cx, bottom). `mood` is a tier 0..2.
 // `reaction` (optional): { kind: 'happy' | 'sad', hop } right after you ticked or undid a task.
 export function drawCharacter(ctx, id, cx, bottom, mood, frame, reaction = null) {
-  const img = characterCanvas(id);
+  const img = characterCanvas(id, reaction?.kind); // the face smiles or looks sad too
   const bob = reaction ? (reaction.kind === 'happy' ? reaction.hop : 0) : frame % 2; // happy hops, sad stands still
   ctx.fillStyle = 'rgba(60, 40, 50, 0.25)';      // shadow
   ctx.fillRect(cx - 5, bottom - 1, 10, 2);
