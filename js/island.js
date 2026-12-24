@@ -23,6 +23,7 @@ const FREE = 4;          // land tiles every region gets for free
 const BASE_R = 2.6;      // radius of the starting island
 const FAST = 25;          // tiles that come at full speed; after that land grows more and more slowly
 const CAMPFIRE_TILES = 20;  // forest tiles (on top of the free ones) before the campfire appears
+const TENT_TILES = 23;      // …and the tent a few tiles (about 2–3 days) later
 const BLUR = 2;         // how far wilting fades into neighbours (in rounds of smoothing)
 
 // What each region theme shows at stage 1..4 (a list = pick one at random).
@@ -229,12 +230,13 @@ function layout(categories, world) {
   // cozy decorations that come with the island's size (not rewards, they stay):
   // a campfire in the forest, in a little clearing right next to its path, with two logs to sit on
   const forest = categories.find(c => c.theme === 'forest');
-  if (forest && order.get(forest.id).filter(t => t.land).length >= FREE + CAMPFIRE_TILES) {
+  const forestTiles = forest ? order.get(forest.id).filter(t => t.land).length : 0;
+  if (forest && forestTiles >= FREE + CAMPFIRE_TILES) {
     const clear = t => t && t.land && free(t) && !t.landmarkSpace && !t.pond;
     const spot = order.get(forest.id).find(t => t.dist >= 4 && pathDistance(t) > 1.5 && pathDistance(t) < 2.6
       && [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => clear(grid[t.y + dy]?.[t.x + dx]))));
     if (spot) {
-      extras.campfire = { x: spot.x, y: spot.y };
+      extras.campfire = { x: spot.x, y: spot.y, tent: forestTiles >= FREE + TENT_TILES };
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) grid[spot.y + dy][spot.x + dx].clearing = true;
     }
   }
@@ -473,7 +475,14 @@ export function buildScene(state, world, past = false) {
     addThing('log', x - 1, y, 0, 'fire-log1');
     addThing('log', x + 1, y, 0, 'fire-log2');
     blocked.add(`${x},${y}`);
-    objects.push({ sort: y * T + 15, draw: (ctx, time) => drawSprite(ctx, 'campfire', x * T, y * T, 0, Math.floor(time / 180)) });
+    objects.push({ sort: y * T + 15, draw: (ctx, time) => {
+      drawSprite(ctx, 'campfire', x * T, y * T, 0, Math.floor(time / 180));
+      drawSmoke(ctx, x * T + 8, y * T + 1, time);
+    } });
+    if (fire.tent) { // behind the fire, a bit to the right
+      blocked.add(`${x + 1},${y - 1}`);
+      objects.push({ sort: (y - 1) * T + 15, draw: ctx => drawSprite(ctx, 'tent', (x + 1) * T, (y - 1) * T + 1) });
+    }
   }
 
   // streak rewards (hotspots = where you can tap them for a little info bubble)
@@ -820,6 +829,20 @@ export function drawRewardPreview(canvas, id, time, silhouette = false) {
 }
 
 // A tiny twinkle (a white plus sign), e.g. on the treasure chest.
+// Little grey puffs that rise from the campfire, drift a bit and fade away.
+const SMOKE_MS = 2400;
+function drawSmoke(ctx, x, y, time) {
+  for (let i = 0; i < 3; i++) {
+    const k = ((time / SMOKE_MS) + i / 3) % 1;   // 0 = just left the fire, 1 = gone
+    const px = Math.round(x + Math.sin(k * 5 + i) * 2 + k * 3), py = Math.round(y - k * 16);
+    const size = k < 0.3 ? 2 : k < 0.7 ? 3 : 4;
+    ctx.globalAlpha = 0.8 * (1 - k);
+    ctx.fillStyle = '#8f98a3';
+    ctx.fillRect(px - 1, py - 1, size, size);
+    ctx.globalAlpha = 1;
+  }
+}
+
 function drawSparkle(ctx, x, y) {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(x, y - 1, 1, 3);

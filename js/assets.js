@@ -103,6 +103,7 @@ export const SPR = {
   mill:         { sheet: 'mill', x: 0, y: 0, w: 34, h: 36, frames: 3 },
   hive:         { sheet: 'hive', x: 0, y: 0, w: 12, h: 14 },
   campfire:     { sheet: 'campfire', x: 0, y: 0, w: 16, h: 16, frames: 3 },
+  tent:         { sheet: 'tent', x: 0, y: 0, w: 15, h: 15 },
   // Ninja Adventure
   cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
   roundTree: { sheet: 'ninja', x: 48,  y: 288, w: 48, h: 48 },
@@ -271,6 +272,24 @@ const FLAMES = [[
   '....rfywwwyfr...',
 ]];
 const FIRE = FLAMES[0].map((_, y) => FLAMES.map(f => f[y]).join('')).concat(FIRE_BASE.map(row => row.repeat(3)));
+// A little tent to go with the campfire.
+const TENT = [
+  '.......b.......',
+  '.......o.......',
+  '......oLo......',
+  '.....oLLRo.....',
+  '.....oLLRo.....',
+  '....oLLLRRo....',
+  '....oLLkRRo....',
+  '...oLLLkRRRo...',
+  '...oLLkkkRRo...',
+  '..oLLLkkkRRRo..',
+  '..oLLkkkkkRRo..',
+  '.oLLLkkkkkRRRo.',
+  '.oLLkkkkkkkRRo.',
+  'oLLLkkkkkkkRRRo',
+  'ooooooooooooooo',
+];
 function pixelSheet(rows, colors) {
   const c = document.createElement('canvas');
   c.width = rows[0].length;
@@ -325,6 +344,8 @@ export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) =
   sheets.hive = [hive, hive, hive];
   const fire = pixelSheet(FIRE, { r: '#d9482b', f: '#f59a2f', y: '#ffd84a', w: '#fff6c4', o: '#3b2418', b: '#7a4a2a', l: '#b07a45', k: '#4a4e57', s: '#8a8f98', S: '#c3c8cf' });
   sheets.campfire = [fire, fire, fire];
+  const tent = pixelSheet(TENT, { L: '#f2c36b', R: '#d48a3a', k: '#4a2a18', o: '#5a3418', b: '#7a4a2a' });
+  sheets.tent = [tent, tent, tent];
 });
 
 // A sleeping copy of the first picture of a sheet, with the eyes painted closed.
