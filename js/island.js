@@ -21,6 +21,7 @@ const STEP = 1.5;        // growth needed for each new tile of land
 const PER = 2;           // growth needed for each bigger stage on a tile
 const FREE = 4;          // land tiles every region gets for free
 const BASE_R = 2.6;      // radius of the starting island
+const FAST = 25;          // tiles that come at full speed; after that land grows more and more slowly
 const BLUR = 2;         // how far wilting fades into neighbours (in rounds of smoothing)
 
 // What each region theme shows at stage 1..4 (a list = pick one at random).
@@ -99,7 +100,8 @@ function layout(categories, world) {
 
   for (const c of categories) {
     const r = world.regions[c.id] || { growth: 0, health: 100 };
-    const unlocked = Math.floor(r.growth / STEP) + FREE;
+    const n = r.growth / STEP;
+    const unlocked = Math.floor(n <= FAST ? n : FAST + 4 * Math.sqrt(n - FAST)) + FREE;
     const tier = healthStatus(r.health).tier;
     const tiles = byCat.get(c.id).sort((a, b) => a.rough - b.rough);
     order.set(c.id, tiles);
@@ -253,9 +255,44 @@ function layout(categories, world) {
   return { grid, box, extras };
 }
 
+// Smooth "random" hills 0..1 (cells of 4 tiles), so trees grow in little groves instead of everywhere.
+function groveNoise(x, y) {
+  const S = 4, gx = Math.floor(x / S), gy = Math.floor(y / S);
+  const fx = x / S - gx, fy = y / S - gy;
+  const sm = v => v * v * (3 - 2 * v);
+  const c = (i, j) => hash(gx + i, gy + j, 11);
+  const top = c(0, 0) + (c(1, 0) - c(0, 0)) * sm(fx), bot = c(0, 1) + (c(1, 1) - c(0, 1)) * sm(fx);
+  return top + (bot - top) * sm(fy);
+}
+// A little stepping-stone path from the middle out towards the region's direction (with a gentle curve).
+// (returns how far the tile is from the path's middle line, in tiles)
+function pathDistance(t) {
+  const a = t.region.dir * Math.PI / 4, dx = t.x - C, dy = t.y - C;
+  const along = dx * Math.cos(a) - dy * Math.sin(a);
+  const side = dx * Math.sin(a) + dy * Math.cos(a);
+  return along > 1.5 ? Math.abs(side - Math.sin(along * 0.5) * 1.2) : Infinity;
+}
+// The forest is a park: groves of trees, open meadows with flowers and bushes, and a path.
+const MEADOW = [['leaves', 'tuft'], ['tuft', 'clover', 'tuft2'], ['shrub', 'flowerRed', 'daisy', 'clover'], ['bush', 'flowerRed', 'daisy', 'shrub', 'berryBush']];
+function parkSprite(t) {
+  const path = pathDistance(t);
+  if (path < 0.55) return 'path' + (1 + Math.floor(hash(t.x, t.y, 12) * 4));
+  // a small grove, or now and then a single tree (never right next to the path)
+  const grove = groveNoise(t.x, t.y) > 0.7 ? hash(t.x, t.y, 3) < 0.6 : hash(t.x, t.y, 13) < 0.03;
+  if (grove && path > 1.5) {
+    let name = STAGES.forest[t.stage - 1];
+    if (name === 'treeBig' && hash(t.x, t.y, 14) < 0.15) name = 'treeApple';
+    if (t.tier === 2 && t.stage >= 3 && hash(t.x, t.y, 8) < 0.5) name = 'stump'; // neglect kills trees
+    return name;
+  }
+  if (hash(t.x, t.y, 3) >= 0.3) return null; // open grass
+  return pick(MEADOW[t.stage - 1], hash(t.x, t.y, 7));
+}
+
 // What a region draws on a tile (or null).
 function regionSprite(t) {
   const theme = t.region?.theme;
+  if (theme === 'forest' && t.stage && t.land) return parkSprite(t);
   if (!theme || !t.stage || hash(t.x, t.y, 3) >= DENSITY[theme]) return null;
   let name = pick(STAGES[theme][t.stage - 1], hash(t.x, t.y, 7));
   if (t.tier === 2 && theme === 'forest' && t.stage >= 3 && hash(t.x, t.y, 8) < 0.5) name = 'stump'; // neglect kills trees
@@ -384,7 +421,7 @@ export function buildScene(state, world, past = false) {
     const s = SPR[name];
     const jitter = s.w <= 16 ? Math.floor(hash(x, y, 5) * 5) - 2 : 0;
     objects.push({ name, dry, px: x * T + (T - s.w) / 2 + jitter, py: y * T + T - s.h - (s.h > 16 ? 1 : 0) - (name.startsWith('crop') ? 1 : 0), // crops sit 1 px higher (they have no soil mound)
-      sort: y * T + 15, frameOffset: x });
+      sort: y * T + (name.startsWith('path') ? 0 : 15), frameOffset: x });
     if (BLOCKING.has(name)) {
       blocked.add(`${x},${y}`);
       if (s.w > T) { blocked.add(`${x - 1},${y}`); blocked.add(`${x + 1},${y}`); }

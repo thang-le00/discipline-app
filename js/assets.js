@@ -112,6 +112,14 @@ export const SPR = {
   rocksBig:  { sheet: 'ninja', x: 256, y: 80,  w: 64, h: 48 },
   tuft:      { sheet: 'ninja', x: 48,  y: 160, w: 16, h: 16 },
   tuft2:     { sheet: 'ninja', x: 80,  y: 160, w: 16, h: 16 },
+  shrub:     { sheet: 'ninja', x: 16,  y: 160, w: 16, h: 16 },
+  clover:    { sheet: 'ninja', x: 32,  y: 176, w: 16, h: 16 },
+  flowerRed: { sheet: 'ninja', x: 48,  y: 176, w: 16, h: 16 },
+  daisy:     { sheet: 'ninja', x: 96,  y: 176, w: 16, h: 16 },
+  path1:     { sheet: 'ninja', x: 240, y: 288, w: 16, h: 16 }, // flat stepping stones for little paths
+  path2:     { sheet: 'ninja', x: 256, y: 288, w: 16, h: 16 },
+  path3:     { sheet: 'ninja', x: 272, y: 288, w: 16, h: 16 },
+  path4:     { sheet: 'ninja', x: 288, y: 288, w: 16, h: 16 },
 };
 
 const sheets = {}; // name -> [tier0, tier1, tier2]
