@@ -60,6 +60,25 @@ export function weekStart(key) { // the Monday of that week
 }
 export const isSunday = key => parseDay(key).getDay() === 0;
 
+// Weekly tasks count per week (Monday to Sunday). "Every 2 weeks" tasks count per 2 weeks,
+// starting on the Monday of the week the task was made.
+export const PERIOD_DAYS = { weekly: 7, biweekly: 14 };
+export function periodStart(task, day) {
+  const monday = weekStart(day);
+  if (task.freq !== 'biweekly') return monday;
+  const first = weekStart(task.createdDay || day);
+  const weeks = Math.round((parseDay(monday) - parseDay(first)) / (7 * 864e5));
+  return weeks % 2 === 0 ? monday : addDays(monday, -7); // (also right for days before the task existed)
+}
+export const periodEnd = (task, day) => addDays(periodStart(task, day), (PERIOD_DAYS[task.freq] || 7) - 1);
+// how often a weekly / every-2-weeks task was done in the period of that day
+export function periodCount(s, task, day) {
+  const start = periodStart(task, day);
+  let n = 0;
+  for (let i = 0; i < (PERIOD_DAYS[task.freq] || 7); i++) n += s.log[addDays(start, i)]?.[task.id] || 0;
+  return n;
+}
+
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 // ---------- state ----------
@@ -171,7 +190,7 @@ export function groupFor(s, t) {
 // How much of a task is done (0..1): today for daily tasks, this week for weekly ones.
 export function progressOf(s, t, day) {
   if (t.freq === 'daily') return (s.log[day]?.[t.id] || 0) > 0 ? 1 : 0;
-  return Math.min(1, weekCount(s, t.id, day) / t.target);
+  return Math.min(1, periodCount(s, t, day) / t.target);
 }
 
 // Active required tasks in a group, and their summed progress (1 = 100% = fulfilled).
@@ -322,6 +341,16 @@ export function markRewardSeen(id) {
 // When you tick it you say how long it took. Within the time: full reward.
 // Longer (a messier room…) gives less: expected / taken, but never below half.
 // It still counts as done for the day score and streak.
+// Deadlines ("by 19:00"): ticked later = LATE_FACTOR of the reward (coins and growth); it still counts
+// as done. A hidden DEADLINE_GRACE minutes after the deadline still count as in time.
+export const LATE_FACTOR = 0.5;
+const DEADLINE_GRACE = 15;
+const minutesOf = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+export function isLate(task, when = new Date()) {
+  if (!task.deadline) return false;
+  return when.getHours() * 60 + when.getMinutes() > minutesOf(task.deadline) + DEADLINE_GRACE;
+}
+
 export const TIME_FLOOR = 0.5;
 export function timeFactor(task, min) {
   if (!task.minutes || !min) return 1;
@@ -332,27 +361,30 @@ const sessionsOf = (s, taskId, day) => s.times?.[day]?.[taskId] || [];
 function sessionWorth(s, t, day, n) {
   const times = sessionsOf(s, t.id, day);
   let worth = 0;
-  for (let i = 0; i < n; i++) worth += timeFactor(t, times[i]?.min);
+  for (let i = 0; i < n; i++) worth += timeFactor(t, times[i]?.min) * (times[i]?.late ? LATE_FACTOR : 1);
   return worth;
 }
 // How long the sessions of a task took on a day (minutes), e.g. for "took 15 min".
-export const timesOn = (taskId, day, s = state) => sessionsOf(s, taskId, day).map(x => x.min);
+export const timesOn = (taskId, day, s = state) => sessionsOf(s, taskId, day).map(x => x.min).filter(Boolean);
+export const lateOn = (taskId, day, s = state) => sessionsOf(s, taskId, day).some(x => x.late);
 
 // Returns what you got ({ coins, factor, min }), or false if it didn't count (already done / weekly goal full).
 // min = how many minutes it took (only for timed tasks).
 // day: today, or yesterday (to add something you forgot to tick); no other days.
 export const canEditDay = day => day === todayKey() || (day === addDays(todayKey(), -1) && day >= state.createdDay);
-export function completeTask(task, min = null, day = todayKey()) {
+// late: only for yesterday (you say if you made the deadline); today it is decided by the clock.
+export function completeTask(task, min = null, day = todayKey(), lateYesterday = false) {
   if (!canEditDay(day) || !activeOn(task, day)) return false;
-  if (task.freq === 'daily' ? doneOn(task.id, day) : weekCount(state, task.id, day) >= task.target) return false;
+  if (task.freq === 'daily' ? doneOn(task.id, day) : periodCount(state, task, day) >= task.target) return false;
   setDone(task.id, day, doneOn(task.id, day) + 1);
-  const factor = timeFactor(task, min);
+  const late = !!task.deadline && (day === todayKey() ? isLate(task) : lateYesterday);
+  const factor = timeFactor(task, min) * (late ? LATE_FACTOR : 1);
   const coins = Math.round(task.coins * factor);
   state.coins += coins;
-  if (task.minutes && min) ((state.times[day] ??= {})[task.id] ??= []).push({ min, coins });
+  if ((task.minutes && min) || task.deadline) ((state.times[day] ??= {})[task.id] ??= []).push({ min: task.minutes ? min : null, coins, late });
   if (task.kind === 'required' && day === todayKey()) checkVisits(task, day); // visitors only come for today
   save();
-  return { coins, factor, min };
+  return { coins, factor, min, late };
 }
 
 // ---------- landmark visits ----------
@@ -375,8 +407,8 @@ function checkVisits(task, day) {
     return;
   }
   const g = groupFor(state, task);
-  if (g) { if (groupProgress(state, g, day).sum >= 1) startVisit(day, `week:${g.id}:${weekStart(day)}`); }
-  else if (weekCount(state, task.id, day) >= task.target) startVisit(day, `week:${task.id}:${weekStart(day)}`);
+  if (g) { if (groupProgress(state, g, day).sum >= 1) startVisit(day, `week:${g.id}:${periodStart(task, day)}`); }
+  else if (periodCount(state, task, day) >= task.target) startVisit(day, `week:${task.id}:${periodStart(task, day)}`);
 }
 
 function startVisit(day, source) {
@@ -582,11 +614,13 @@ export function computeWorld(s = state, today = todayKey()) {
     }
     // 2) once a day is over, missed required tasks hurt
     if (day < today) {
-      const counts = t => activeOn(t, day) && (t.freq === 'daily' || (isSunday(day) && t.createdDay <= weekStart(day)));
+      // daily tasks are judged every day; weekly / every-2-weeks ones on the last day of their period
+      // (only full periods: a task made mid-week starts counting next week)
+      const counts = t => activeOn(t, day) && (t.freq === 'daily' || (day === periodEnd(t, day) && t.createdDay <= periodStart(t, day)));
       for (const t of required) {
         if (!counts(t) || groupFor(s, t)) continue;
         if (t.freq === 'daily' && !log[t.id]) miss(t, day, 1);
-        if (t.freq === 'weekly') miss(t, day, t.target - weekCount(s, t.id, day));
+        else if (t.freq !== 'daily') miss(t, day, t.target - periodCount(s, t, day));
       }
       for (const g of s.groups || []) {
         const members = required.filter(t => counts(t) && groupFor(s, t) === g);

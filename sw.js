@@ -2,7 +2,7 @@
 // without internet. It always tries the internet first, so updates you push
 // to GitHub show up right away; the saved copy is only the fallback.
 
-const CACHE = 'discipline-v20';
+const CACHE = 'discipline-v21';
 const FILES = [
   './', 'index.html', 'css/style.css',
   'js/app.js', 'js/store.js', 'js/island.js', 'js/assets.js', 'js/characters.js',

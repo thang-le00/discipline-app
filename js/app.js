@@ -35,6 +35,7 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
 }
 
+const fmtShort = day => S.parseDay(day).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
 const coinPill = () => `<div class="coins"><span>🪙</span><b>${S.getState().coins}</b></div>`;
 
 function header(eyebrow, title) {
@@ -55,7 +56,14 @@ function taskRow(t, day, emoji) {
   const diff = S.DIFFICULTY[t.difficulty] || S.DIFFICULTY.medium;
   const took = t.minutes ? S.timesOn(t.id, day) : [];
   const time = !t.minutes ? '' : took.length ? ` · ⏱️ took ${took.join(' + ')} of ${t.minutes} min` : ` · ⏱️ ${t.minutes} min`;
-  const meta = `${emoji ? `${emoji} ` : ''}<span class="diff ${t.difficulty}">${diff.label}</span>${t.freq === 'daily' ? 'Daily' : `${t.target}× per week`} · +${t.coins} 🪙${time}`;
+  const often = t.freq === 'daily' ? 'Daily' : t.freq === 'biweekly' ? `${t.target}× in 2 weeks · by ${fmtShort(S.periodEnd(t, day))}` : `${t.target}× per week`;
+  // deadline: "by 19:00"; ticked late: "late, 50%"; today and the time is over: shown in red
+  const isToday = day === S.todayKey();
+  const late = t.deadline && S.lateOn(t.id, day);
+  const over = t.deadline && isToday && !S.doneOn(t.id, day) && S.isLate(t);
+  const deadline = !t.deadline ? '' : late ? ` · <span class="late">⏰ late, ${S.LATE_FACTOR * 100}%</span>`
+    : over ? ` · <span class="late">⏰ ${t.deadline} passed</span>` : ` · ⏰ by ${t.deadline}`;
+  const meta = `${emoji ? `${emoji} ` : ''}<span class="diff ${t.difficulty}">${diff.label}</span>${often} · +${t.coins} 🪙${time}${deadline}`;
   if (t.freq === 'daily') {
     const done = !!S.doneOn(t.id, day);
     return `<li class="task ${t.kind} ${done ? 'done' : ''}">
@@ -66,7 +74,7 @@ function taskRow(t, day, emoji) {
       <button class="icon-btn" data-action="edit-task" data-id="${t.id}" aria-label="Edit">⋯</button>
     </li>`;
   }
-  const n = S.weekCount(S.getState(), t.id, day);
+  const n = S.periodCount(S.getState(), t, day);
   const full = n >= t.target;
   const dots = Array.from({ length: t.target }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
   return `<li class="task ${t.kind} ${full ? 'done' : ''}">
@@ -128,7 +136,7 @@ function renderToday() {
     if (!members.length) return '';
     const p = Math.round(sum * 100);
     const pill = p >= 100 ? '<span class="pill good">Done ✓</span>' : `<span class="pill">${p}%</span>`;
-    return `<div class="cat-head group-head"><span>🔀 ${esc(g.name)} <small>together ≥ 100%${g.freq === 'weekly' ? ' this week' : ''}</small></span>${pill}</div>
+    return `<div class="cat-head group-head"><span>🔀 ${esc(g.name)} <small>together ≥ 100%${g.freq === 'weekly' ? ' this week' : g.freq === 'biweekly' ? ' in 2 weeks' : ''}</small></span>${pill}</div>
       <ul class="tasks group">${members.map(t => taskRow(t, day, S.category(t.categoryId)?.emoji)).join('')}</ul>`;
   }).join('');
 
@@ -531,6 +539,8 @@ function openSheet(html, { onSave, onDelete } = {}) {
   return form;
 }
 
+// deadline choices: only whole and half hours
+const DEADLINE_TIMES = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 const seg = (name, options, value) => `<div class="seg">${options.map(([v, label]) =>
   `<label><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div>`;
 
@@ -546,11 +556,14 @@ function openTaskSheet(id) {
       <small class="hint" data-hint></small></div>
     <div class="field"><span>Difficulty</span>${seg('difficulty', Object.entries(S.DIFFICULTY).map(([k, d]) => [k, d.label]), t.difficulty)}
       <small class="hint" data-diff-hint></small></div>
-    <div class="field"><span>How often</span>${seg('freq', [['daily', 'Every day'], ['weekly', 'X times a week']], t.freq)}</div>
-    <label data-weekly>Times per week<input type="number" name="target" min="1" max="14" value="${t.target}"></label>
+    <div class="field"><span>How often</span>${seg('freq', [['daily', 'Every day'], ['weekly', 'X per week'], ['biweekly', 'Every 2 weeks']], t.freq)}</div>
+    <label data-weekly><span data-target-label>Times per week</span><input type="number" name="target" min="1" max="14" value="${t.target}"></label>
     <label class="switch-row"><span>⏱️ Does it have an expected time?</span><input type="checkbox" class="switch" name="timed" ${t.minutes ? 'checked' : ''}></label>
     <label data-minutes>Expected time in minutes<input type="number" name="minutes" min="1" max="600" inputmode="numeric" value="${t.minutes || ''}" placeholder="e.g. 10">
       <small class="hint">When you tick the task, you say how long it took. Longer than expected gives a bit less reward.</small></label>
+    <label class="switch-row"><span>⏰ Does it have a deadline?</span><input type="checkbox" class="switch" name="hasDeadline" ${t.deadline ? 'checked' : ''}></label>
+    <label data-deadline>Done by<select name="deadline">${DEADLINE_TIMES.map(v => `<option ${v === (t.deadline || '19:00') ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <small class="hint">Ticked after this time: only ${S.LATE_FACTOR * 100}% of the reward (it still counts as done).</small></label>
     <div class="field" data-group-field><span>Either/or group</span><select name="groupId"></select>
       <input name="groupName" maxlength="24" placeholder="Group name, e.g. Sport" hidden>
       <small class="hint">Tasks in one group count together: their % add up, 100% is enough.</small></div>
@@ -560,7 +573,8 @@ function openTaskSheet(id) {
       if (groupId === '__new') groupId = S.createGroup(d.groupName.trim() || 'Group', d.freq);
       return S.saveTask({
         id, title: d.title.trim(), categoryId: d.categoryId, kind: d.kind, freq: d.freq, difficulty: d.difficulty,
-        target: d.freq === 'weekly' ? Math.max(1, Number(d.target) || 1) : 1,
+        target: d.freq !== 'daily' ? Math.max(1, Number(d.target) || 1) : 1,
+        deadline: d.hasDeadline ? d.deadline : null, // switch off = no deadline
         coins: Math.max(0, Number(d.coins) || 0), groupId,
         minutes: d.timed ? Math.max(1, Math.round(Number(d.minutes) || 0)) : null, // switch off = no expected time
       });
@@ -570,9 +584,17 @@ function openTaskSheet(id) {
   // coins follow type + difficulty automatically, unless you typed your own number
   let coinsTouched = !!id && t.coins !== S.defaultCoins(t.kind, t.difficulty);
   form.coins.addEventListener('input', () => { coinsTouched = true; });
+  // "how many times" starts at a fitting number (3 a week, 1 in 2 weeks), unless you typed your own
+  let targetTouched = !!id;
+  form.target.addEventListener('input', () => { targetTouched = true; });
+  for (const r of form.querySelectorAll('input[name=freq]')) r.addEventListener('change', () => {
+    if (!targetTouched) form.target.value = form.freq.value === 'biweekly' ? 1 : 3;
+  });
   const update = () => {
     const kind = form.kind.value, diff = form.difficulty.value;
-    $('[data-weekly]', form).hidden = form.freq.value !== 'weekly';
+    $('[data-weekly]', form).hidden = form.freq.value === 'daily';
+    $('[data-target-label]', form).textContent = form.freq.value === 'biweekly' ? 'Times in 2 weeks' : 'Times per week';
+    $('[data-deadline]', form).hidden = !form.hasDeadline.checked;
     // the minutes box only shows (and is needed) when the switch is on
     $('[data-minutes]', form).hidden = !form.timed.checked;
     form.minutes.required = form.timed.checked;
@@ -675,7 +697,7 @@ const ACTIONS = {
   },
   plus(id) {
     const t = S.getState().tasks.find(t => t.id === id);
-    if (S.weekCount(S.getState(), t.id, viewDay()) >= t.target) return toast('Weekly goal already reached 💪');
+    if (S.periodCount(S.getState(), t, viewDay()) >= t.target) return toast(t.freq === 'biweekly' ? 'Goal for these 2 weeks already reached 💪' : 'Weekly goal already reached 💪');
     finishTask(t);
   },
   minus(id) { if (S.undoTask(S.getState().tasks.find(t => t.id === id), viewDay())) react('sad'); render(); },
@@ -712,9 +734,9 @@ const ACTIONS = {
 
 // Ticks a task off. Timed tasks first ask how long it took.
 function finishTask(t) {
-  const day = viewDay();
-  const done = min => {
-    if (day !== S.todayKey()) return finishYesterday(t, min, day);
+  const day = viewDay(), past = day !== S.todayKey();
+  const done = (min, late = false) => {
+    if (past) return finishYesterday(t, min, day, late);
     const wasGood = S.streakInfo().todayGood, visits = S.getState().visits.length;
     const got = S.completeTask(t, min);
     if (!got) return;
@@ -722,24 +744,27 @@ function finishTask(t) {
     if (t.kind === 'required') sparkle(t.categoryId); // and its region shows that it grew
     celebrate(t, wasGood, visits, got);
   };
-  if (!t.minutes) return done(null);
+  const askTime = !!t.minutes, askDeadline = past && !!t.deadline; // yesterday: did you make the deadline?
+  if (!askTime && !askDeadline) return done(null);
   const form = openSheet(`
-    <h2>⏱️ ${esc(t.title)}</h2>
-    <label>How many minutes did it take?<input type="number" name="min" min="1" max="600" required inputmode="numeric" placeholder="${t.minutes}"></label>
-    <small class="hint">Expected: ${t.minutes} min. Within that time you get the full reward; longer gives a bit less.</small>`, {
+    <h2>${askTime ? '⏱️' : '⏰'} ${esc(t.title)}</h2>
+    ${askTime ? `<label>How many minutes did it take?<input type="number" name="min" min="1" max="600" required inputmode="numeric" placeholder="${t.minutes}"></label>
+    <small class="hint">Expected: ${t.minutes} min. Within that time you get the full reward; longer gives a bit less.</small>` : ''}
+    ${askDeadline ? `<label class="switch-row"><span>Done by ${t.deadline}?</span><input type="checkbox" class="switch" name="inTime"></label>
+    <small class="hint">Later than ${t.deadline} gives ${S.LATE_FACTOR * 100}% of the reward.</small>` : ''}`, {
     onSave: d => {
       sheet.close();
-      done(Math.max(1, Math.round(Number(d.min) || t.minutes)));
+      done(askTime ? Math.max(1, Math.round(Number(d.min) || t.minutes)) : null, askDeadline && !d.inTime);
       return false; // finishTask draws everything itself
     },
   });
-  form.min.focus();
+  if (askTime) form.min.focus();
 }
 
 // a forgotten task from yesterday: counts for yesterday (streak, growth, coins), no visitors
-function finishYesterday(t, min, day) {
+function finishYesterday(t, min, day, late) {
   const wasGood = S.streakInfo(S.getState(), day).todayGood;
-  const got = S.completeTask(t, min, day);
+  const got = S.completeTask(t, min, day, late);
   if (!got) return;
   react('happy');
   if (t.kind === 'required') sparkle(t.categoryId);
@@ -767,7 +792,8 @@ function celebrate(t, wasGood, visitsBefore, got) {
     $('.streak')?.classList.add('pop');
     return;
   }
-  if (t.freq === 'daily' && S.dailyUnits(day).every(u => u.done)) toast('All required tasks done! Your island thrives 🌳');
+  if (got?.late) toast(`⏰ After ${t.deadline}: ${S.LATE_FACTOR * 100}% reward · +${got.coins} 🪙`);
+  else if (t.freq === 'daily' && S.dailyUnits(day).every(u => u.done)) toast('All required tasks done! Your island thrives 🌳');
   else if (got?.min && t.minutes) toast(got.factor >= 1
     ? `⏱️ ${got.min} min, in time! +${got.coins} 🪙`
     : `⏱️ ${got.min} of ${t.minutes} min: ${Math.round(got.factor * 100)}% reward · +${got.coins} 🪙`);
