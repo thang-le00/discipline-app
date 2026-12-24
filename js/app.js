@@ -155,7 +155,7 @@ function renderToday() {
     ${past ? `<div class="card edit-day"><span>✏️ <b>Fixing yesterday.</b> Tick what you did but forgot to enter.</span>
       <button class="btn" data-action="edit-today">Back to today</button></div>` : ''}
     <div class="island-sentinel"></div>
-    <button class="island-preview" data-go="island" aria-label="Open island"><canvas class="island-canvas wide"></canvas></button>
+    <button class="island-preview" data-double-go="island" aria-label="Double tap to open the island"><canvas class="island-canvas wide"></canvas></button>
     <div class="card progress">
       <div class="streak-row"><span class="streak ${streak.todayGood ? 'lit' : ''}"><span class="flame">🔥</span><b>${streak.current}</b> day streak</span><span class="best">Best ${streak.best}</span></div>
       <div class="bar goal ${streak.todayGood ? 'good' : ''}"><i style="width:${pct}%"></i><em style="left:${S.GOOD_DAY * 100}%"></em></div>
@@ -892,19 +892,19 @@ function islandTap(e, wrap) {
   bubbleTimer = setTimeout(() => { bubble.hidden = true; }, 5000);
 }
 
-// a double tap on the big island takes you back to Today (like a tap on the Today island opens it)
+// a double tap on the Today island opens the Island tab, a double tap on the big island takes you back to Today
 let lastIslandTap = { time: 0, x: 0, y: 0 };
+const isDoubleTap = e => {
+  const now = performance.now(), prev = lastIslandTap;
+  lastIslandTap = { time: now, x: e.clientX, y: e.clientY };
+  if (now - prev.time < 350 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 30) { lastIslandTap.time = 0; return true; }
+  return false;
+};
 view.addEventListener('click', e => {
+  const preview = e.target.closest('[data-double-go]');
+  if (preview) { if (isDoubleTap(e)) setTab(preview.dataset.doubleGo); return; }
   const wrap = e.target.closest('[data-island-tap]');
-  if (wrap) {
-    const now = performance.now(), prev = lastIslandTap;
-    lastIslandTap = { time: now, x: e.clientX, y: e.clientY };
-    if (now - prev.time < 350 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 30) {
-      lastIslandTap.time = 0;
-      return setTab('today');
-    }
-    return islandTap(e, wrap);
-  }
+  if (wrap) return isDoubleTap(e) ? setTab('today') : islandTap(e, wrap);
   const el = e.target.closest('[data-action],[data-go]');
   if (!el) return;
   if (el.dataset.go) return setTab(el.dataset.go);
