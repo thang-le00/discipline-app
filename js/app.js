@@ -160,13 +160,25 @@ function renderToday() {
       <div class="progress-text sub"><span><b>${done}/${units.length}</b> required ${when}</span><span>${done === units.length && units.length ? 'All done 🎉' : scoreText}</span></div>
       ${past ? '' : streakHint(streak)}
     </div>
-    ${!past && S.canEditDay(yesterday) ? '<button class="link-btn" data-action="edit-yesterday">✏️ Forgot to tick something yesterday?</button>' : ''}
     <h2>Required <small>grow your island</small></h2>
     ${groups || '<p class="empty">No required tasks yet.</p>'}
     <h2>Bonus <small>a few extra coins</small></h2>
     ${bonus.length ? `<ul class="tasks">${bonus.map(t => taskRow(t, day)).join('')}</ul>` : '<p class="empty">No bonus tasks yet.</p>'}
-    <button class="btn-add" data-action="new-task">+ New task</button>`;
+    <button class="btn-add" data-action="new-task">+ New task</button>
+    ${!past && S.canEditDay(yesterday) ? `<button class="link-btn hidden-link ${yesterdayShown ? 'shown' : ''}" data-action="edit-yesterday">✏️ Forgot to tick something yesterday?</button>` : ''}`;
 }
+
+// The "forgot something yesterday?" link is hidden at the very bottom (so it isn't tempting):
+// it fades in once you stayed at the end of the page for 2 seconds.
+let yesterdayShown = false, bottomTimer = null;
+function revealAtBottom() {
+  const link = document.querySelector('.hidden-link');
+  if (!link || yesterdayShown) return;
+  const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+  if (!atBottom) { clearTimeout(bottomTimer); bottomTimer = null; return; }
+  bottomTimer ??= setTimeout(() => { yesterdayShown = true; document.querySelector('.hidden-link')?.classList.add('shown'); }, 2000);
+}
+window.addEventListener('scroll', revealAtBottom, { passive: true });
 
 // ---------- ISLAND ----------
 
@@ -296,6 +308,7 @@ function render() {
   RENDER[tab]();
   pinIsland();
   islandGestures();
+  revealAtBottom(); // (a short page is already at the bottom)
   drawIslands();
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   showNewReward();
@@ -513,6 +526,7 @@ function drawIslands(time = performance.now()) {
 function setTab(name) {
   tab = name;
   editDay = null; // leaving the page ends fixing yesterday
+  yesterdayShown = false; clearTimeout(bottomTimer); bottomTimer = null; // and hides the link again
   history.replaceState(null, '', `#${name}`);
   render();
   window.scrollTo(0, 0);

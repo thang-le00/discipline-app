@@ -11,7 +11,7 @@ Do your tasks → your pixel island grows → earn coins → decorate your islan
 - **Music**: the internet radio station *Japan City Pop* plays in the background (starts with your first tap, needs internet). The 🎵 button at the top mutes it.
 - **Move & zoom the island**: drag with one finger, pinch with two (on Today and on the Island tab). The 🏝️ button at the top brings back the whole island. Scrolled down, the small Today island keeps your view.
 - **Island history** (in the journal): the island of every earlier day, drawn again from your task history. Swipe or tap ◀ ▶ to go from day to day, or press ▶️ Time-lapse to watch it grow (4 days per second).
-- **Forgot to tick something?** On Today, "✏️ Forgot to tick something yesterday?" lets you tick (or untick) yesterday's tasks. Only yesterday, so a bad day can't be fixed later. Days end at midnight.
+- **Forgot to tick something?** At the very bottom of Today (it fades in after 2 seconds at the end of the page), "✏️ Forgot to tick something yesterday?" lets you tick (or untick) yesterday's tasks. Only yesterday, so a bad day can't be fixed later. Days end at midnight.
 - **Timed tasks** (optional): give a task an expected time, e.g. "Clean the room · 10 min". When you tick it, you type how long it took. Within the time you get the full reward; longer gives less (15 min instead of 10 = 67%, never below 50%). It still counts as done for your streak.
 - **Deadlines** (optional): "done by 19:00" (whole or half hours). Ticked later = 50% of the reward (coins and growth); it still counts as done. When fixing yesterday you say if you made it in time.
 - **Every 2 weeks**: tasks like "Clean the bathroom" with X times per 2 weeks; missing it only counts at the end of the 2 weeks.

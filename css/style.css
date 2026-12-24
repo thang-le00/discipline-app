@@ -348,9 +348,11 @@ dialog#sheet { overflow-y: auto; }
 .h-note { margin: 8px 2px 0; color: var(--muted); font-size: 13px; min-height: 2.6em; text-align: center; }
 
 /* fixing yesterday (Today page) */
-.link-btn { display: block; margin: 12px auto 0; background: none; border: 0; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link-btn { display: block; margin: 28px auto 0; background: none; border: 0; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .edit-day { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-bottom: 12px; border: 1px solid var(--gold); font-size: 14px; }
 .edit-day .btn { flex: none; }
 
 /* deadline passed / ticked late */
 .t-meta .late { color: #ff8a7a; }
+.hidden-link { opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility .6s; }
+.hidden-link.shown { opacity: 1; visibility: visible; }
