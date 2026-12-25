@@ -23,7 +23,8 @@ const FREE = 4;          // land tiles every region gets for free
 const BASE_R = 2.6;      // radius of the starting island
 const FAST = 25;          // tiles that come at full speed; after that land grows more and more slowly
 const CAMPFIRE_TILES = 20;  // forest tiles (on top of the free ones) before the campfire appears
-const TENT_TILES = 23;      // …and the tent a few tiles (about 2–3 days) later
+const TENT_TILES = 23;
+const CAVE_TILES = 20;      // Mind (rocky) tiles before the cave appears      // …and the tent a few tiles (about 2–3 days) later
 const BLUR = 2;         // how far wilting fades into neighbours (in rounds of smoothing)
 
 // What each region theme shows at stage 1..4 (a list = pick one at random).
@@ -258,6 +259,23 @@ function layout(categories, world) {
   }
   for (const row of grid) for (const t of row) t.dryS = field[t.y][t.x];
 
+  for (const row of grid) for (const t of row) {
+    t.coast = t.land && [[0, 1], [1, 0], [-1, 0], [0, -1]].some(([dx, dy]) => !grid[t.y + dy]?.[t.x + dx]?.land);
+  }
+
+  // a cave in the rocky Mind region once it is big enough (one, and it stays): the big rocks with a dark entrance,
+  // a clearing around it and two stepping stones leading to the entrance
+  const rocky = categories.find(c => c.theme === 'mountain');
+  if (rocky && order.get(rocky.id).filter(t => t.land).length >= FREE + CAVE_TILES) {
+    const clear = t => t && t.land && free(t) && !t.landmarkSpace && !t.pond && !t.clearing;
+    const area = (t, fn) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (!fn(grid[t.y + dy]?.[t.x + dx], dx, dy)) return false; return true; };
+    const spot = order.get(rocky.id).find(t => t.dist >= 4 && area(t, (n, dx, dy) => dy === 2 ? true : clear(n)) && clear(grid[t.y + 2]?.[t.x]));
+    if (spot) {
+      extras.cave = { x: spot.x, y: spot.y };
+      area(spot, (n, dx, dy) => { if (dy < 2 || dx === 0) n && (n.clearing = true); return true; });
+    }
+  }
+
   // visible area: everything around the land, plus a water margin, made square
   let minX = C, maxX = C, minY = C, maxY = C;
   for (const row of grid) for (const t of row) {
@@ -289,7 +307,7 @@ function pathDistance(t) {
   return along > 1.5 ? Math.abs(side - Math.sin(along * 0.5) * 1.2) : Infinity;
 }
 // The forest is a park: groves of trees, open meadows with flowers and bushes, and a path.
-const MEADOW = [['leaves', 'tuft'], ['tuft', 'clover', 'tuft2'], ['shrub', 'flowerRed', 'daisy', 'clover'], ['bush', 'flowerRed', 'daisy', 'shrub', 'berryBush']];
+const MEADOW = [['leaves', 'tuft'], ['tuft', 'clover', 'tuft2'], ['shrub', 'flowerRed', 'flowerYellowSmall', 'clover'], ['bush', 'flowerRed', 'flowerPinkSmall', 'shrub', 'berryBush']];
 function parkSprite(t) {
   const path = pathDistance(t);
   if (path < 0.55) return 'path' + (1 + Math.floor(hash(t.x, t.y, 12) * 4));
@@ -301,7 +319,7 @@ function parkSprite(t) {
     if (t.tier === 2 && t.stage >= 3 && hash(t.x, t.y, 8) < 0.5) name = 'stump'; // neglect kills trees
     return name;
   }
-  if (hash(t.x, t.y, 3) >= 0.3) return null; // open grass
+  if (t.coast || hash(t.x, t.y, 3) >= 0.3) return null; // open grass (and nothing right at the water, it would look like it floats)
   return pick(MEADOW[t.stage - 1], hash(t.x, t.y, 7));
 }
 
@@ -313,7 +331,6 @@ function regionSprite(t) {
   let name = pick(STAGES[theme][t.stage - 1], hash(t.x, t.y, 7));
   if (t.tier === 2 && theme === 'forest' && t.stage >= 3 && hash(t.x, t.y, 8) < 0.5) name = 'stump'; // neglect kills trees
   if (theme === 'village' && t.stage === 4 && hash(t.x, t.y, 9) < 0.12) name = 'coop';
-  if (theme === 'mountain' && t.stage === 4 && hash(t.x, t.y, 9) < 0.15) name = 'rocksBig';
   return name;
 }
 
@@ -341,7 +358,7 @@ export function findSpot(state, world, type, seed) {
     } else {
       ok = footprint(def).every(ox => grid[t.y][t.x + ox]?.land && !taken.has(`${t.x + ox},${t.y}`));
       if (ok && footprint(def).some(ox => { const n = grid[t.y][t.x + ox]; return n.landmark || n.landmarkSpace; })) ok = false; // landmarks keep their spot
-      if (ok && (regionSprite(t) || t.mini)) ok = false; // don't stand on a tree or the tiny reward island
+      if (ok && (regionSprite(t) || t.mini || t.clearing)) ok = false; // don't stand on a tree or the tiny reward island
     }
     if (!ok) continue;
     // near the middle, a bit random; big things a bit further out
@@ -469,6 +486,14 @@ export function buildScene(state, world, past = false) {
     if (name) addThing(name, x, y, t.dryS, `r${x},${y}`);
   }
 
+  const cave = extras.cave;
+  if (cave) {
+    const { x, y } = cave;
+    addThing('rocksBig', x, y, at(x, y).dryS, 'cave');
+    addThing('path2', x, y + 1, 0, 'cave-path1');
+    addThing('path4', x, y + 2, 0, 'cave-path2');
+    for (let dy = -2; dy <= 0; dy++) for (let dx = -2; dx <= 1; dx++) blocked.add(`${x + dx},${y + dy}`);
+  }
   const fire = extras.campfire;
   if (fire) {
     const { x, y } = fire;
