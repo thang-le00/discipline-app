@@ -104,6 +104,9 @@ export const SPR = {
   hive:         { sheet: 'hive', x: 0, y: 0, w: 12, h: 14 },
   campfire:     { sheet: 'campfire', x: 0, y: 0, w: 16, h: 16, frames: 3 },
   tent:         { sheet: 'tent', x: 0, y: 0, w: 15, h: 15 },
+  chick:        { sheet: 'chick', x: 0,  y: 0, w: 8, h: 7 },             // a baby chick, looking right
+  chickWalk:    { sheet: 'chick', x: 8,  y: 0, w: 8, h: 7, frames: 2 },
+  chickSleep:   { sheet: 'chick', x: 24, y: 0, w: 8, h: 7 },
   boat:         { sheet: 'boat', x: 0, y: 0, w: 17, h: 21, frames: 2 }, // sails to the right; flip for left
   // Ninja Adventure
   cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
@@ -300,6 +303,12 @@ const FLAG_A = ['.....rrrk........', '........k........'];
 const FLAG_B = ['......rrk........', '.....rr.k........'];
 const BOAT = [...FLAG_A.map((row, i) => row + FLAG_B[i]), ...SAIL.map(row => row + row)];
 
+// Baby chicks for the coop: standing, 2 walking frames, asleep (side by side).
+const CHICK_STAND = ['...kkk..', '..kyyyk.', '.kyyykyo', 'kyyyyyyk', 'kYYyyyyk', '.kyyyyk.', '..o..o..'];
+const CHICK_STEP  = ['...kkk..', '..kyyyk.', '.kyyykyo', 'kyyyyyyk', 'kYYyyyyk', '.kyyyyk.', '...oo...'];
+const CHICK_SLEEP = ['........', '..kkk...', '.kyyyk..', 'kyyYyyo.', 'kyyyyyyk', 'kYYyyyyk', '.kkkkkk.'];
+const CHICK = CHICK_STAND.map((row, y) => row + row + CHICK_STEP[y] + CHICK_SLEEP[y]);
+
 // A little tent to go with the campfire.
 const TENT = [
   '.......b.......',
@@ -374,6 +383,8 @@ export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) =
   sheets.campfire = [fire, fire, fire];
   const tent = pixelSheet(TENT, { L: '#f2c36b', R: '#d48a3a', k: '#4a2a18', o: '#5a3418', b: '#7a4a2a' });
   sheets.tent = [tent, tent, tent];
+  const chick = pixelSheet(CHICK, { k: '#6b4a1a', y: '#ffd84a', Y: '#e8b830', o: '#e8832e' });
+  sheets.chick = [chick, chick, chick];
   const boat = pixelSheet(BOAT, { k: '#3b2418', m: '#6b4423', w: '#f6f2e4', s: '#d6cfbb', l: '#c98a4b', b: '#8a5a32', r: '#e2574c' });
   sheets.boat = [boat, boat, boat];
 });

@@ -46,6 +46,7 @@ const BLOCKING = new Set(['treeSmall', 'treeBig', 'treeApple', 'cherry', 'autumn
 const ANIMALS = {
   chicken: { walk: 'chickenWalk', sleep: 'chickenSleep', speed: 9, range: 2, zzz: [3, -14] },
   cow:     { walk: 'cowWalk',     sleep: 'cowSleep',     speed: 5, range: 2, zzz: [8, -20] },
+  chick:   { walk: 'chickWalk',   sleep: 'chickSleep',   speed: 7, range: 1, zzz: [2, -10] },
 };
 
 // A fixed "random" number 0..1 for a text (like an animal's name), so choices stay the same.
@@ -445,6 +446,7 @@ export function buildScene(state, world, past = false) {
   const animals = [];   // things that walk
   const blocked = new Set([`${C},${C}`]);
   const coops = [];
+  const taken = new Set(); // tiles where something already stands
   const boughtCoop = state.items.find(i => i.type === 'coop');
 
   const addThing = (name, x, y, dry, key) => {
@@ -460,6 +462,7 @@ export function buildScene(state, world, past = false) {
       if (name === 'chicken') return addThing(name, x, y, dry, key);
     }
     const s = SPR[name];
+    if (!name.startsWith('path')) { taken.add(`${x},${y}`); if (s.w > T) { taken.add(`${x - 1},${y}`); taken.add(`${x + 1},${y}`); } }
     const jitter = s.w <= 16 ? Math.floor(hash(x, y, 5) * 5) - 2 : 0;
     objects.push({ name, dry, px: x * T + (T - s.w) / 2 + jitter, py: y * T + T - s.h - (s.h > 16 ? 1 : 0) - (name.startsWith('crop') ? 1 : 0), // crops sit 1 px higher (they have no soil mound)
       sort: y * T + (name.startsWith('path') ? 0 : 15), frameOffset: x });
@@ -621,6 +624,30 @@ export function buildScene(state, world, past = false) {
   }
 
   for (const lm of extras.landmarks) addLandmark(lm, objects, hotspots, blocked);
+
+  // a happy village: a straw nest with eggs next to the chicken coop, and two chicks running around in front of it
+  const coop = coops[0], coopTile = coop && at(coop.x, coop.y);
+  if (coopTile && coopTile.tier === 0 && coopTile.dryS < 0.3) {
+    // the free tiles around the coop, nearest first
+    const near = [];
+    for (let dy = -1; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const t = at(coop.x + dx, coop.y + dy);
+      if (Math.abs(dx) <= 1 && dy <= 0) continue; // the coop itself
+      if (t && t.land && !t.home && !t.landmark && !t.clearing && !blocked.has(`${t.x},${t.y}`) && !taken.has(`${t.x},${t.y}`)) near.push(t);
+    }
+    near.sort((a, b) => Math.hypot(a.x - coop.x, a.y - coop.y) - Math.hypot(b.x - coop.x, b.y - coop.y));
+    const side = near.shift();
+    if (side) {
+      const px = side.x * T, py = side.y * T + 8;
+      blocked.add(`${side.x},${side.y}`);
+      objects.push({ sort: side.y * T + 15, draw: ctx => {
+        drawSprite(ctx, 'nest', px, py);
+        for (const ex of [2, 6, 10]) drawEgg(ctx, px + ex, py - 3);
+      } });
+    }
+    const yard = near.find(t => Math.abs(t.y - (side?.y ?? 0)) <= 1 && Math.abs(t.x - (side?.x ?? 0)) <= 2) || near[0];
+    if (yard) for (const n of [1, 2]) addThing('chick', yard.x, yard.y, 0, `chick${n}`);
+  }
 
   const walkable = (x, y) => {
     const t = at(x, y);
@@ -922,6 +949,16 @@ function drawFishShadow(ctx, cx, cy, time, i) {
   ctx.fillStyle = 'rgba(20, 60, 70, 0.3)';
   FISH_SHAPE.forEach((row, ry) => [...row[f]].forEach((ch, rx) => {
     if (ch === 's') ctx.fillRect(right ? x - 7 + rx : x + 6 - rx, y - 3 + ry, 1, 1);
+  }));
+}
+
+// A small egg (4x5 pixels) with a shaded bottom.
+const EGG = ['.ww.', 'wwww', 'wwww', 'wwws', '.ss.'];
+function drawEgg(ctx, x, y) {
+  EGG.forEach((row, ry) => [...row].forEach((ch, rx) => {
+    if (ch === '.') return;
+    ctx.fillStyle = ch === 'w' ? '#fbf6ea' : '#d9ccb0';
+    ctx.fillRect(x + rx, y + ry, 1, 1);
   }));
 }
 
