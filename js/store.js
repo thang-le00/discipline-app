@@ -116,6 +116,7 @@ function exampleState() {
       task('Vacuum my room', 'home', 'required', 'biweekly', 'medium', 1),
       task('Clean the bathroom', 'home', 'required', 'biweekly', 'medium', 1),
       task('Sleep 7 hours', 'health', 'bonus', 'daily', 'medium'),
+      task('10,000 steps', 'health', 'bonus', 'daily', 'medium'),
     ],
     // either/or groups: their tasks' percentages only have to add up to 100%
     groups: [{ id: 'sport', name: 'Sport', freq: 'weekly' }],
