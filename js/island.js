@@ -25,8 +25,7 @@ const FAST = 25;          // tiles that come at full speed; after that land grow
 const CAMPFIRE_TILES = 20;  // forest tiles (on top of the free ones) before the campfire appears
 const TENT_TILES = 23;      // …and the tent a few tiles (about 2–3 days) later
 const CAVE_TILES = 20;      // Mind (rocky) tiles before the cave appears
-const BOAT_LAND = 150;
-const FISH_SHADOWS = 3;    // dark fish shapes swimming around the island     // land tiles of the whole island before little sailboats start going by
+const BOAT_LAND = 150;     // land tiles of the whole island before little sailboats start going by
 const BLUR = 2;         // how far wilting fades into neighbours (in rounds of smoothing)
 
 // What each region theme shows at stage 1..4 (a list = pick one at random).
@@ -509,22 +508,6 @@ export function buildScene(state, world, past = false) {
     objects.push({ sort: lanes.top, draw: (ctx, time) => drawBoats(ctx, time, from, to, lanes.top, 0) });
     objects.push({ sort: lanes.bottom, draw: (ctx, time) => drawBoats(ctx, time, from, to, lanes.bottom, 1) });
   }
-  // fish shadows swimming in open water (always; just to make the sea feel alive)
-  const sea = (x, y) => { const t = at(x, y); return t && !t.land && !t.pond && !t.rewardWater && !t.landmark; };
-  const fishSpots = [];
-  const spots = [];
-  for (let y = box.y + 1; y < box.y + box.size - 1; y++) for (let x = box.x + 2; x < box.x + box.size - 2; x++) {
-    let ok = true;
-    for (let dx = -2; dx <= 2 && ok; dx++) ok = sea(x + dx, y);
-    if (ok) spots.push({ x, y, r: hash(x, y, 31) });
-  }
-  spots.sort((a, b) => a.r - b.r);
-  for (const p of spots) {
-    if (fishSpots.length >= FISH_SHADOWS) break;
-    if (fishSpots.every(f => Math.hypot(f.x - p.x, f.y - p.y) > 5)) fishSpots.push(p);
-  }
-  fishSpots.forEach((f, i) => objects.push({ sort: -1000, draw: (ctx, time) => drawFishShadow(ctx, f.x * T + 8, f.y * T + 8, time, i) }));
-
   const fire = extras.campfire;
   if (fire) {
     const { x, y } = fire;
@@ -679,7 +662,7 @@ export function buildScene(state, world, past = false) {
     regionSpots[c.id] = { x: t.x * T + 8, y: t.y * T + 8 };
   }
 
-  return { past, landCount: extras.landCount, box, ground, water, murk, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier,
+  return { past, landCount: extras.landCount, box, ground, water, depth: waterDepth(grid, box), murk, objects, animals, walkable, mascot: state.mascot, mood: healthStatus(worst).tier,
     asleep: staying.filter(a => a.sleep).length, gone: gone.size, hotspots, regionSpots };
 }
 
@@ -836,6 +819,38 @@ function horsePose(time) {
 }
 
 // Moves the animals a little. dt = seconds since last time.
+// Water depth: light turquoise right at the beach, deeper blue further out. One pixel per tile,
+// drawn stretched and smoothed (see drawScene), so it becomes a soft gradient.
+const DEPTH_PAD = 20;                       // tiles around the island box (the wide Today card shows more sea)
+const SHALLOW = [200, 250, 238, 0.35], DEEP = [20, 120, 205, 0.38];
+function waterDepth(grid, box) {
+  const n = box.size + 2 * DEPTH_PAD, ox = box.x - DEPTH_PAD, oy = box.y - DEPTH_PAD;
+  const isLand = (x, y) => { const t = grid[y]?.[x]; return !!t && (t.land || t.pond); };
+  // distance to the nearest land tile (two passes, diagonal steps count 1.4)
+  const d = new Float32Array(n * n).fill(1e9);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (isLand(x + ox, y + oy)) d[y * n + x] = 0;
+  const pass = (ys, xs, nb) => {
+    for (const y of ys) for (const x of xs) {
+      let v = d[y * n + x];
+      for (const [dx, dy, w] of nb) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < n && Y < n) v = Math.min(v, d[Y * n + X] + w); }
+      d[y * n + x] = v;
+    }
+  };
+  const fwd = [...Array(n).keys()], back = [...fwd].reverse();
+  pass(fwd, fwd, [[-1, 0, 1], [0, -1, 1], [-1, -1, 1.4], [1, -1, 1.4]]);
+  pass(back, back, [[1, 0, 1], [0, 1, 1], [1, 1, 1.4], [-1, 1, 1.4]]);
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(n, n);
+  for (let i = 0; i < n * n; i++) {
+    const t = Math.max(0, Math.min(1, (d[i] - 1) / 5));
+    for (let k = 0; k < 3; k++) img.data[i * 4 + k] = Math.round(SHALLOW[k] + (DEEP[k] - SHALLOW[k]) * t);
+    img.data[i * 4 + 3] = Math.round(255 * (SHALLOW[3] + (DEEP[3] - SHALLOW[3]) * t));
+  }
+  ctx.putImageData(img, 0, 0);
+  return { canvas: c, x: ox * T, y: oy * T, size: n * T };
+}
+
 export function updateScene(scene, dt) {
   for (const a of scene.animals) {
     if (!scene.past) animalMemory.set(a.key, a);
@@ -926,30 +941,6 @@ function drawBoats(ctx, time, from, to, y, lane) {
   const x = dir > 0 ? from - out + k * (to - from + 2 * out) : to + out - k * (to - from + 2 * out);
   const bob = Math.round(Math.sin(time / 600 + lane) * 0.8);
   drawSprite(ctx, 'boat', x - 8, y - 19 + bob, 0, Math.floor(time / 450), dir < 0);
-}
-
-// A dark, see-through fish shape that swims slowly back and forth (3 tiles), wiggling its tail.
-const FISH_SHAPE = [
-  ['.......sssss..', '.......sssss..'],
-  ['s.....sssssss.', '.s....sssssss.'],
-  ['ss...sssssssss', '.ss..sssssssss'],
-  ['ssssssssssssss', '.sssssssssssss'],
-  ['ss...sssssssss', '.ss..sssssssss'],
-  ['s.....sssssss.', '.s....sssssss.'],
-  ['.......sssss..', '.......sssss..'],
-];
-const FISH_SWIM = 16000; // ms for there and back
-function drawFishShadow(ctx, cx, cy, time, i) {
-  const k = (time / FISH_SWIM + i * 0.37) % 1;
-  const u = k < 0.5 ? k * 2 : 2 - k * 2;               // 0 → 1 → 0
-  const ease = u * u * (3 - 2 * u);                    // slows down before turning
-  const right = k < 0.5;
-  const x = Math.round(cx - 24 + ease * 48), y = Math.round(cy + Math.sin(time / 900 + i * 2) * 1.5);
-  const f = Math.floor(time / 300) % 2;
-  ctx.fillStyle = 'rgba(20, 60, 70, 0.3)';
-  FISH_SHAPE.forEach((row, ry) => [...row[f]].forEach((ch, rx) => {
-    if (ch === 's') ctx.fillRect(right ? x - 7 + rx : x + 6 - rx, y - 3 + ry, 1, 1);
-  }));
 }
 
 // A small egg (4x5 pixels) with a shaded bottom.
@@ -1091,6 +1082,12 @@ export function drawScene(canvas, scene, time, frame = null) {
   const x1 = x0 + cw / k, y1 = y0 + ch / k;
   for (let y = by + Math.floor((y0 - by) / W) * W; y < y1; y += W)
     for (let x = bx + Math.floor((x0 - bx) / W) * W; x < x1; x += W) ctx.drawImage(water, x, y);
+  if (scene.depth) {
+    const dp = scene.depth;
+    ctx.imageSmoothingEnabled = true;  // a soft gradient, not blocks
+    ctx.drawImage(dp.canvas, dp.x - T / 2, dp.y - T / 2, dp.size, dp.size);
+    ctx.imageSmoothingEnabled = false;
+  }
   if (scene.murk) { ctx.fillStyle = 'rgba(58, 52, 18, 0.55)'; ctx.fillRect(bx + scene.murk.x, by + scene.murk.y, scene.murk.w, scene.murk.h); }
   ctx.drawImage(scene.ground, bx, by);
 
