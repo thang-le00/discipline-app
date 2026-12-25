@@ -108,6 +108,8 @@ function exampleState() {
       task('50 push-ups', 'fit', 'required', 'daily', 'medium'),
       task('Gym session', 'fit', 'required', 'weekly', 'medium', 3, 'sport'),
       task('Volleyball', 'fit', 'required', 'weekly', 'medium', 3, 'sport'),
+      task('Volleyball 100×', 'fit', 'required', 'weekly', 'medium', 5, 'train'),
+      task('15 min workout', 'fit', 'required', 'weekly', 'medium', 5, 'train'),
       task('Watch Tagesschau', 'mind', 'required', 'daily', 'easy'),
       task('Japanese 30 min', 'mind', 'required', 'weekly', 'easy', 3),
       task('Drink 2L of water', 'health', 'required', 'daily', 'easy'),
@@ -119,7 +121,7 @@ function exampleState() {
       task('10,000 steps', 'health', 'bonus', 'daily', 'medium'),
     ],
     // either/or groups: their tasks' percentages only have to add up to 100%
-    groups: [{ id: 'sport', name: 'Sport', freq: 'weekly' }],
+    groups: [{ id: 'sport', name: 'Sport', freq: 'weekly' }, { id: 'train', name: 'Training', freq: 'weekly' }],
     items: [],          // things bought in the shop: { id, type, x, y }
     mascot: 'puppy',    // which character lives on the island
     seenRewards: [],    // streak rewards whose popup was shown
