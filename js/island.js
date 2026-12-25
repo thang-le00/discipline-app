@@ -25,8 +25,8 @@ const FAST = 25;          // tiles that come at full speed; after that land grow
 const CAMPFIRE_TILES = 20;  // forest tiles (on top of the free ones) before the campfire appears
 const TENT_TILES = 23;      // …and the tent a few tiles (about 2–3 days) later
 const CAVE_TILES = 20;      // Mind (rocky) tiles before the cave appears
-const HOUSE_TILES = 20;     // Home (village) tiles before the little house appears
-const BOAT_LAND = 150;     // land tiles of the whole island before little sailboats start going by
+const BOAT_LAND = 150;
+const FISH_SHADOWS = 3;    // dark fish shapes swimming around the island     // land tiles of the whole island before little sailboats start going by
 const BLUR = 2;         // how far wilting fades into neighbours (in rounds of smoothing)
 
 // What each region theme shows at stage 1..4 (a list = pick one at random).
@@ -278,18 +278,6 @@ function layout(categories, world) {
     }
   }
 
-  // a small house in the village (Home) once it is big enough: one, it stays, with a little clearing around it
-  const village = categories.find(c => c.theme === 'village');
-  if (village && order.get(village.id).filter(t => t.land).length >= FREE + HOUSE_TILES) {
-    const clear = t => t && t.land && free(t) && !t.landmarkSpace && !t.pond && !t.clearing;
-    const spot = order.get(village.id).find(t => t.dist >= 4
-      && [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => clear(grid[t.y + dy]?.[t.x + dx]))) && clear(grid[t.y + 2]?.[t.x]));
-    if (spot) {
-      extras.house = { x: spot.x, y: spot.y };
-      for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 1; dx++) if (dy < 2 || dx === 0) grid[spot.y + dy][spot.x + dx].clearing = true;
-    }
-  }
-
   // visible area: everything around the land, plus a water margin, made square
   let minX = C, maxX = C, minY = C, maxY = C;
   for (const row of grid) for (const t of row) {
@@ -518,17 +506,22 @@ export function buildScene(state, world, past = false) {
     objects.push({ sort: lanes.top, draw: (ctx, time) => drawBoats(ctx, time, from, to, lanes.top, 0) });
     objects.push({ sort: lanes.bottom, draw: (ctx, time) => drawBoats(ctx, time, from, to, lanes.bottom, 1) });
   }
-  const house = extras.house;
-  if (house) {
-    const { x, y } = house, px = x * T + 8 - 14, py = y * T + 16 - 19 + 1;
-    for (let dx = -1; dx <= 1; dx++) blocked.add(`${x + dx},${y}`);
-    addThing('path1', x, y + 1, 0, 'house-path1');
-    addThing('path3', x, y + 2, 0, 'house-path2');
-    objects.push({ sort: y * T + 15, draw: (ctx, time) => {
-      drawSprite(ctx, 'house', px, py, at(x, y).dryS);
-      drawSmoke(ctx, px + 20, py, time + 900); // from the chimney
-    } });
+  // fish shadows swimming in open water (always; just to make the sea feel alive)
+  const sea = (x, y) => { const t = at(x, y); return t && !t.land && !t.pond && !t.rewardWater && !t.landmark; };
+  const fishSpots = [];
+  const spots = [];
+  for (let y = box.y + 1; y < box.y + box.size - 1; y++) for (let x = box.x + 2; x < box.x + box.size - 2; x++) {
+    let ok = true;
+    for (let dx = -2; dx <= 2 && ok; dx++) ok = sea(x + dx, y);
+    if (ok) spots.push({ x, y, r: hash(x, y, 31) });
   }
+  spots.sort((a, b) => a.r - b.r);
+  for (const p of spots) {
+    if (fishSpots.length >= FISH_SHADOWS) break;
+    if (fishSpots.every(f => Math.hypot(f.x - p.x, f.y - p.y) > 5)) fishSpots.push(p);
+  }
+  fishSpots.forEach((f, i) => objects.push({ sort: -1000, draw: (ctx, time) => drawFishShadow(ctx, f.x * T + 8, f.y * T + 8, time, i) }));
+
   const fire = extras.campfire;
   if (fire) {
     const { x, y } = fire;
@@ -906,6 +899,30 @@ function drawBoats(ctx, time, from, to, y, lane) {
   const x = dir > 0 ? from - out + k * (to - from + 2 * out) : to + out - k * (to - from + 2 * out);
   const bob = Math.round(Math.sin(time / 600 + lane) * 0.8);
   drawSprite(ctx, 'boat', x - 8, y - 19 + bob, 0, Math.floor(time / 450), dir < 0);
+}
+
+// A dark, see-through fish shape that swims slowly back and forth (3 tiles), wiggling its tail.
+const FISH_SHAPE = [
+  ['.......sssss..', '.......sssss..'],
+  ['s.....sssssss.', '.s....sssssss.'],
+  ['ss...sssssssss', '.ss..sssssssss'],
+  ['ssssssssssssss', '.sssssssssssss'],
+  ['ss...sssssssss', '.ss..sssssssss'],
+  ['s.....sssssss.', '.s....sssssss.'],
+  ['.......sssss..', '.......sssss..'],
+];
+const FISH_SWIM = 16000; // ms for there and back
+function drawFishShadow(ctx, cx, cy, time, i) {
+  const k = (time / FISH_SWIM + i * 0.37) % 1;
+  const u = k < 0.5 ? k * 2 : 2 - k * 2;               // 0 → 1 → 0
+  const ease = u * u * (3 - 2 * u);                    // slows down before turning
+  const right = k < 0.5;
+  const x = Math.round(cx - 24 + ease * 48), y = Math.round(cy + Math.sin(time / 900 + i * 2) * 1.5);
+  const f = Math.floor(time / 300) % 2;
+  ctx.fillStyle = 'rgba(20, 60, 70, 0.3)';
+  FISH_SHAPE.forEach((row, ry) => [...row[f]].forEach((ch, rx) => {
+    if (ch === 's') ctx.fillRect(right ? x - 7 + rx : x + 6 - rx, y - 3 + ry, 1, 1);
+  }));
 }
 
 // Little grey puffs that rise from the campfire, drift a bit and fade away.

@@ -104,7 +104,6 @@ export const SPR = {
   hive:         { sheet: 'hive', x: 0, y: 0, w: 12, h: 14 },
   campfire:     { sheet: 'campfire', x: 0, y: 0, w: 16, h: 16, frames: 3 },
   tent:         { sheet: 'tent', x: 0, y: 0, w: 15, h: 15 },
-  house:        { sheet: 'house', x: 0, y: 0, w: 28, h: 19 },
   boat:         { sheet: 'boat', x: 0, y: 0, w: 17, h: 21, frames: 2 }, // sails to the right; flip for left
   // Ninja Adventure
   cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
@@ -301,29 +300,6 @@ const FLAG_A = ['.....rrrk........', '........k........'];
 const FLAG_B = ['......rrk........', '.....rr.k........'];
 const BOAT = [...FLAG_A.map((row, i) => row + FLAG_B[i]), ...SAIL.map(row => row + row)];
 
-// A small cottage for the village: red shingle roof, chimney, two windows and a door.
-const HOUSE = [
-  '...................kkk......',
-  '...................kCk......',
-  '...................kCk......',
-  '......kkkkkkkkkkkkkkkk......',
-  '.....kRRRRRRRRRRRRRRRRk.....',
-  '....kRRrRRRrRRRrRRRrRRRk....',
-  '...kRRRRRRRRRRRRRRRRRRRRk...',
-  '..kRRrRRRrRRRrRRRrRRRrRRRk..',
-  '.kRRRRRRRRRRRRRRRRRRRRRRRRk.',
-  'kkkkkkkkkkkkkkkkkkkkkkkkkkkk',
-  '.kBBBBBBBBBBBBBBBBBBBBBBBBk.',
-  '..kWWkkkkWWWkkkkWWWkkkkWWk..',
-  '..kWWkGgkWWWkDDkWWWkGgkWWk..',
-  '..kWWkGGkWWWkDDkWWWkGGkWWk..',
-  '..kWWkkkkWWWkDDkWWWkkkkWWk..',
-  '..kwwwwwwwwwkDdkwwwwwwwwwk..',
-  '..kSSSSSSSSSkDDkSSSSSSSSSk..',
-  '..kkkkkkkkkkkkkkkkkkkkkkkk..',
-  '............................',
-];
-
 // A little tent to go with the campfire.
 const TENT = [
   '.......b.......',
@@ -398,8 +374,6 @@ export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) =
   sheets.campfire = [fire, fire, fire];
   const tent = pixelSheet(TENT, { L: '#f2c36b', R: '#d48a3a', k: '#4a2a18', o: '#5a3418', b: '#7a4a2a' });
   sheets.tent = [tent, tent, tent];
-  const house = pixelSheet(HOUSE, { k: '#3b2418', C: '#8a8f98', R: '#c8553d', r: '#9e3b2b', B: '#8a5a32', W: '#f1dfb8', w: '#d8c193', G: '#9fd3e6', g: '#ffffff', D: '#7a4a2a', d: '#f2c94c', S: '#a7a29a' });
-  sheets.house = [house, house, house];
   const boat = pixelSheet(BOAT, { k: '#3b2418', m: '#6b4423', w: '#f6f2e4', s: '#d6cfbb', l: '#c98a4b', b: '#8a5a32', r: '#e2574c' });
   sheets.boat = [boat, boat, boat];
 });
