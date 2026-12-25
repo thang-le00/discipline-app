@@ -482,6 +482,12 @@ export function saveTask(data) {
   save();
 }
 
+// Remembers which tasks were in a calendar file, so a later file can cancel their events.
+export function markReminded(ids) {
+  for (const t of state.tasks) if (ids.includes(t.id)) t.remindedBefore = true;
+  save();
+}
+
 // Tasks are never fully erased, only "archived", so your history stays correct.
 export function deleteTask(id) {
   const t = state.tasks.find(t => t.id === id);
@@ -602,10 +608,10 @@ export const PRESETS = [{
     task('Japanese 30 min', 'mind', 'required', 'weekly', 'easy', 3),
     task('Drink 2L of water', 'health', 'required', 'daily', 'easy'),
     task('Stretching 10 min', 'health', 'required', 'daily', 'easy'),
-    { ...task('Call or text Mom', 'home', 'required', 'daily', 'easy'), deadline: '19:00' },
-    { ...task('Laundry', 'home', 'required', 'weekly', 'easy', 1), deadline: '20:00' },
-    { ...task('Vacuum my room', 'home', 'required', 'biweekly', 'medium', 1), deadline: '20:00' },
-    { ...task('Clean the bathroom', 'home', 'required', 'biweekly', 'medium', 1), deadline: '20:00' },
+    { ...task('Call or text Mom', 'home', 'required', 'daily', 'easy'), deadline: '19:00', remind: true },
+    { ...task('Laundry', 'home', 'required', 'weekly', 'easy', 1), deadline: '20:00', remind: true },
+    { ...task('Vacuum my room', 'home', 'required', 'biweekly', 'medium', 1), deadline: '20:00', remind: true },
+    { ...task('Clean the bathroom', 'home', 'required', 'biweekly', 'medium', 1), deadline: '20:00', remind: true },
     task('Sleep 7 hours', 'health', 'bonus', 'daily', 'medium'),
     task('10,000 steps', 'health', 'bonus', 'daily', 'medium'),
     task('Up right away, no snooze', 'health', 'bonus', 'daily', 'medium'),

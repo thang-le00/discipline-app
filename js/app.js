@@ -1,6 +1,7 @@
 // app.js — the screens (Today, Island, Shop, More) and what buttons do.
 
 import * as S from './store.js';
+import { buildICS, reminderTasks } from './reminders.js';
 import { musicOn, toggleMusic } from './music.js';
 import { attachGestures, resetCamera, isMoved, onCameraChange } from './camera.js';
 import { buildScene, updateScene, drawScene, findSpot, drawRewardPreview, REWARD_SPOTS, react, sparkle } from './island.js';
@@ -278,6 +279,13 @@ function renderMore() {
       <p class="muted">${esc(p.about)}</p>
       <button class="btn wide" data-action="preset" data-id="${p.id}">Use this preset</button>
     </div>`).join('')}
+    <h2>Reminders <small>in your calendar</small></h2>
+    <div class="card">
+      ${(() => { const n = reminderTasks(s).length; return `<p class="muted">${n ? `${n} task${n > 1 ? 's have' : ' has'} 🔔 Remind me.` : 'No task has 🔔 Remind me yet (switch it on in a task).'}
+        The button makes a calendar file: open it and tap <b>Add all</b>. Your calendar then reminds you, even if you already ticked the task.
+        Tip: to use Google Calendar, set it as the default calendar on your phone. After changing reminders, add them again.</p>
+      <button class="btn wide" data-action="calendar" ${n ? '' : 'disabled'}>📅 Add reminders to calendar</button>`; })()}
+    </div>
     <h2>Backup</h2>
     <div class="card">
       <p class="muted">Your data is stored only on this device. Save a backup file (e.g. send it to yourself on Discord) and import it on another device to see your island there.</p>
@@ -587,6 +595,9 @@ function openTaskSheet(id) {
     <label class="switch-row"><span>⏰ Does it have a deadline?</span><input type="checkbox" class="switch" name="hasDeadline" ${t.deadline ? 'checked' : ''}></label>
     <label data-deadline>Done by<select name="deadline">${DEADLINE_TIMES.map(v => `<option ${v === (t.deadline || '19:00') ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <small class="hint">Ticked after this time: only ${S.LATE_FACTOR * 100}% of the reward (it still counts as done).</small></label>
+    <label class="switch-row"><span>🔔 Remind me (calendar)</span><input type="checkbox" class="switch" name="remind" ${t.remind ? 'checked' : ''}></label>
+    <label data-remind-time>Remind me at<select name="remindAt">${DEADLINE_TIMES.map(v => `<option ${v === (t.remindAt || '18:00') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <div class="field" data-remind-info><small class="hint" data-remind-hint></small></div>
     <div class="field" data-group-field><span>Either/or group</span><select name="groupId"></select>
       <input name="groupName" maxlength="24" placeholder="Group name, e.g. Sport" hidden>
       <small class="hint">Tasks in one group count together: their % add up, 100% is enough.</small></div>
@@ -598,6 +609,7 @@ function openTaskSheet(id) {
         id, title: d.title.trim(), categoryId: d.categoryId, kind: d.kind, freq: d.freq, difficulty: d.difficulty,
         target: d.freq !== 'daily' ? Math.max(1, Number(d.target) || 1) : 1,
         deadline: d.hasDeadline ? d.deadline : null, // switch off = no deadline
+        remind: !!d.remind, remindAt: d.remind && !d.hasDeadline ? d.remindAt : null, // calendar reminder (see reminders.js)
         coins: Math.max(0, Number(d.coins) || 0), groupId,
         minutes: d.timed ? Math.max(1, Math.round(Number(d.minutes) || 0)) : null, // switch off = no expected time
       });
@@ -618,6 +630,13 @@ function openTaskSheet(id) {
     $('[data-weekly]', form).hidden = form.freq.value === 'daily';
     $('[data-target-label]', form).textContent = form.freq.value === 'biweekly' ? 'Times in 2 weeks' : 'Times per week';
     $('[data-deadline]', form).hidden = !form.hasDeadline.checked;
+    // reminder: with a deadline it alerts before it, otherwise at a time you choose
+    $('[data-remind-time]', form).hidden = !form.remind.checked || form.hasDeadline.checked;
+    $('[data-remind-info]', form).hidden = !form.remind.checked;
+    const when = form.freq.value === 'daily' ? 'every day' : form.freq.value === 'weekly' ? 'on Sundays (the last day of the week)' : 'on the last Sunday of the 2 weeks';
+    $('[data-remind-hint]', form).textContent = !form.remind.checked ? ''
+      : (form.hasDeadline.checked ? `Alerts 2 h and 30 min before ${form.deadline.value}, ${when}.` : `An alert ${when} at the time above.`)
+        + ' Then add the reminders to your calendar (More → Reminders).';
     // the minutes box only shows (and is needed) when the switch is on
     $('[data-minutes]', form).hidden = !form.timed.checked;
     form.minutes.required = form.timed.checked;
@@ -750,6 +769,19 @@ const ACTIONS = {
   },
   export: doExport,
   import: () => $('#import-file').click(),
+  calendar() {
+    const s = S.getState();
+    const blob = new Blob([buildICS(s)], { type: 'text/calendar' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'discipline-reminders.ics';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    S.markReminded(reminderTasks(s).map(t => t.id));
+    toast('📅 Calendar file made: open it and tap "Add all"');
+  },
   preset(id) {
     const p = S.PRESETS.find(x => x.id === id);
     if (!confirm(`Switch to "${p.name}"? Your current tasks are replaced by the preset's tasks from today on. Your island, coins and history stay.`)) return;
