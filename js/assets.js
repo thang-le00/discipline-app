@@ -104,7 +104,7 @@ export const SPR = {
   hive:         { sheet: 'hive', x: 0, y: 0, w: 12, h: 14 },
   campfire:     { sheet: 'campfire', x: 0, y: 0, w: 16, h: 16, frames: 3 },
   tent:         { sheet: 'tent', x: 0, y: 0, w: 15, h: 15 },
-  boat:         { sheet: 'boat', x: 0, y: 0, w: 20, h: 13, frames: 2 }, // rows to the right; flip for left
+  boat:         { sheet: 'boat', x: 0, y: 0, w: 17, h: 21, frames: 2 }, // sails to the right; flip for left
   // Ninja Adventure
   cherry:    { sheet: 'ninja', x: 0,   y: 288, w: 48, h: 48 },
   roundTree: { sheet: 'ninja', x: 48,  y: 288, w: 48, h: 48 },
@@ -273,32 +273,32 @@ const FLAMES = [[
   '....rfywwwyfr...',
 ]];
 const FIRE = FLAMES[0].map((_, y) => FLAMES.map(f => f[y]).join('')).concat(FIRE_BASE.map(row => row.repeat(3)));
-// A little rowing boat with someone in a straw hat (2 frames: the oar goes back, then forward).
-const BOAT_TOP = [
-  '.........kk.........',
-  '........kHHk........',
-  '.......kHHHHk.......',
-  '........kssk........',
-  '........kcck........',
-  '.......kcccck.......',
+// A little sailboat: two white sails on a mast, a wooden hull and a red flag that flutters
+// (2 frames). It faces right; flipped it sails left.
+const SAIL = [
+  '........k........',
+  '.......kmk.......',
+  '......kwmwk......',
+  '......kwmwk......',
+  '.....kwwmwwk.....',
+  '.....kwwmwwk.....',
+  '....kwwwmwwwk....',
+  '....kswwmwwwk....',
+  '...kswwwmwwwwk...',
+  '...kswwwmwwwwk...',
+  '..ksswwwmwwwwwk..',
+  '..ksswwwmwwwwsk..',
+  '.kkkkkkkmkkkkkkk.',
+  '.......kmk.......',
+  'kkkkkkkkkkkkkkkkk',
+  'klllllllllllllllk',
+  '.kbbbbbbbbbbbbbk.',
+  '..kbbbbbbbbbbbk..',
+  '...kkkkkkkkkkk...',
 ];
-const BOAT_HULL = [
-  '.kkkkkkkkkkkkkkkkkk.',
-  'kllllllllllllllllllk',
-  '.kbbbbbbbbbbbbbbbbk.',
-  '..kbbbbbbbbbbbbbbk..',
-  '...kkkkkkkkkkkkkk...',
-  '....................',
-  '....................',
-];
-function boatFrame(oar) {
-  const rows = [...BOAT_TOP, ...BOAT_HULL].map(r => [...r]);
-  oar.forEach(([x, y], i) => { rows[y][x] = i === oar.length - 1 ? 'w' : 'o'; });
-  return rows.map(r => r.join(''));
-}
-const BOAT_A = boatFrame([[8, 5], [7, 6], [6, 7], [5, 8], [4, 9], [3, 10], [2, 11], [1, 12]]);         // oar pulled back
-const BOAT_B = boatFrame([[11, 5], [12, 6], [13, 7], [14, 8], [15, 9], [16, 10], [17, 11], [18, 12]]); // oar reaching forward
-const BOAT = BOAT_A.map((row, y) => row + BOAT_B[y]);
+const FLAG_A = ['.....rrrk........', '........k........'];
+const FLAG_B = ['......rrk........', '.....rr.k........'];
+const BOAT = [...FLAG_A.map((row, i) => row + FLAG_B[i]), ...SAIL.map(row => row + row)];
 
 // A little tent to go with the campfire.
 const TENT = [
@@ -374,7 +374,7 @@ export const ready = Promise.all(Object.entries(FILES).map(async ([name, src]) =
   sheets.campfire = [fire, fire, fire];
   const tent = pixelSheet(TENT, { L: '#f2c36b', R: '#d48a3a', k: '#4a2a18', o: '#5a3418', b: '#7a4a2a' });
   sheets.tent = [tent, tent, tent];
-  const boat = pixelSheet(BOAT, { k: '#3b2418', l: '#c98a4b', b: '#8a5a32', H: '#f2c94c', s: '#f1c7a0', c: '#e2574c', o: '#f0c27a', w: '#ffffff' });
+  const boat = pixelSheet(BOAT, { k: '#3b2418', m: '#6b4423', w: '#f6f2e4', s: '#d6cfbb', l: '#c98a4b', b: '#8a5a32', r: '#e2574c' });
   sheets.boat = [boat, boat, boat];
 });
 

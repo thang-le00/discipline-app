@@ -23,9 +23,9 @@ const FREE = 4;          // land tiles every region gets for free
 const BASE_R = 2.6;      // radius of the starting island
 const FAST = 25;          // tiles that come at full speed; after that land grows more and more slowly
 const CAMPFIRE_TILES = 20;  // forest tiles (on top of the free ones) before the campfire appears
-const TENT_TILES = 23;
-const CAVE_TILES = 20;
-const BOAT_LAND = 150;      // land tiles of the whole island before little boats start rowing by      // Mind (rocky) tiles before the cave appears      // …and the tent a few tiles (about 2–3 days) later
+const TENT_TILES = 23;      // …and the tent a few tiles (about 2–3 days) later
+const CAVE_TILES = 20;      // Mind (rocky) tiles before the cave appears
+const BOAT_LAND = 150;     // land tiles of the whole island before little sailboats start going by
 const BLUR = 2;         // how far wilting fades into neighbours (in rounds of smoothing)
 
 // What each region theme shows at stage 1..4 (a list = pick one at random).
@@ -287,11 +287,11 @@ function layout(categories, world) {
   const size = Math.min(N, Math.max(9, maxX - minX + 4, maxY - minY + 4));
   const clamp = v => Math.max(0, Math.min(N - size, v));
   const box = { x: clamp(Math.round((minX + maxX) / 2 - size / 2 + 0.5)), y: clamp(Math.round((minY + maxY) / 2 - size / 2 + 0.5)), size };
-  // a big island gets boats rowing by in the sea above and below it (just decoration, see drawBoats)
+  // a big island gets sailboats going by in the sea above and below it (just decoration, see drawBoats)
   let landCount = 0;
   for (const row of grid) for (const t of row) if (t.land) landCount++;
   extras.landCount = landCount;
-  if (landCount >= BOAT_LAND) extras.boats = { top: (minY - 1) * T + 2, bottom: (maxY + 1) * T + 8 };
+  if (landCount >= BOAT_LAND) extras.boats = { top: (minY - 1) * T + 12, bottom: (maxY + 1) * T + 14 }; // the water line of each lane
   return { grid, box, extras };
 }
 
@@ -502,8 +502,8 @@ export function buildScene(state, world, past = false) {
   }
   if (extras.boats) {
     const lanes = extras.boats, from = box.x * T, to = (box.x + box.size) * T;
-    objects.push({ sort: lanes.top + 11, draw: (ctx, time) => drawBoats(ctx, time, from, to, lanes.top, 0) });
-    objects.push({ sort: lanes.bottom + 11, draw: (ctx, time) => drawBoats(ctx, time, from, to, lanes.bottom, 1) });
+    objects.push({ sort: lanes.top, draw: (ctx, time) => drawBoats(ctx, time, from, to, lanes.top, 0) });
+    objects.push({ sort: lanes.bottom, draw: (ctx, time) => drawBoats(ctx, time, from, to, lanes.bottom, 1) });
   }
   const fire = extras.campfire;
   if (fire) {
@@ -865,9 +865,9 @@ export function drawRewardPreview(canvas, id, time, silhouette = false) {
 }
 
 // A tiny twinkle (a white plus sign), e.g. on the treasure chest.
-// Boats: every round, one boat rows along the top, or one along the bottom, or both at once going
+// Boats: every round, one sailboat goes along the top, or one along the bottom, or both at once going
 // opposite ways. Then a short pause. They start and end far out, so they come in from outside the picture.
-const BOAT_SPEED = 14, BOAT_PAUSE = 8000;
+const BOAT_SPEED = 16, BOAT_PAUSE = 8000;
 function drawBoats(ctx, time, from, to, y, lane) {
   const out = (to - from) * 0.5 + 30;                    // the wide Today card shows extra sea at the sides
   const trip = (to - from + 2 * out) / BOAT_SPEED * 1000;
@@ -881,7 +881,7 @@ function drawBoats(ctx, time, from, to, y, lane) {
   const k = t / trip;
   const x = dir > 0 ? from - out + k * (to - from + 2 * out) : to + out - k * (to - from + 2 * out);
   const bob = Math.round(Math.sin(time / 600 + lane) * 0.8);
-  drawSprite(ctx, 'boat', x - 10, y + bob, 0, Math.floor(time / 450), dir < 0);
+  drawSprite(ctx, 'boat', x - 8, y - 19 + bob, 0, Math.floor(time / 450), dir < 0);
 }
 
 // Little grey puffs that rise from the campfire, drift a bit and fade away.
