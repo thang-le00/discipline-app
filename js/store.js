@@ -105,27 +105,17 @@ function exampleState() {
       { id: 'health', name: 'Health', emoji: '❤️', theme: 'garden', dir: 6 },
     ],
     tasks: [
-      task('50 push-ups', 'fit', 'required', 'daily', 'medium', 1, 'strength'),
-      task('30 squats + 30 sit-ups', 'fit', 'required', 'daily', 'medium', 1, 'strength'),
-      task('Gym session', 'fit', 'required', 'weekly', 'medium', 3, 'sport'),
-      task('Volleyball', 'fit', 'required', 'weekly', 'medium', 3, 'sport'),
-      task('Volleyball 100×', 'fit', 'required', 'weekly', 'medium', 5, 'train'),
-      task('15 min workout', 'fit', 'required', 'weekly', 'medium', 5, 'train'),
-      task('Watch Tagesschau', 'mind', 'required', 'daily', 'easy'),
-      task('Japanese 30 min', 'mind', 'required', 'weekly', 'easy', 3),
+      task('50 push-ups', 'fit', 'required', 'daily', 'medium'),
+      task('Gym session', 'fit', 'required', 'weekly', 'hard', 3, 'sport'),
+      task('Volleyball', 'fit', 'required', 'weekly', 'hard', 3, 'sport'),
+      task('Read 10 pages', 'mind', 'required', 'daily', 'medium'),
+      { ...task('Clean the room', 'home', 'required', 'daily', 'easy'), minutes: 10 },
       task('Drink 2L of water', 'health', 'required', 'daily', 'easy'),
-      task('Stretching 10 min', 'health', 'required', 'daily', 'easy'),
-      { ...task('Call or text Mom', 'home', 'required', 'daily', 'easy'), deadline: '19:00' },
-      { ...task('Laundry', 'home', 'required', 'weekly', 'easy', 1), deadline: '20:00' },
-      { ...task('Vacuum my room', 'home', 'required', 'biweekly', 'medium', 1), deadline: '20:00' },
-      { ...task('Clean the bathroom', 'home', 'required', 'biweekly', 'medium', 1), deadline: '20:00' },
-      task('Sleep 7 hours', 'health', 'bonus', 'daily', 'medium'),
-      task('10,000 steps', 'health', 'bonus', 'daily', 'medium'),
-      task('Up right away, no snooze', 'health', 'bonus', 'daily', 'medium'),
-      task('Make my bed', 'home', 'bonus', 'daily', 'easy'),
+      task('Extra set of reps', 'fit', 'bonus', 'daily', 'medium'),
+      task('In bed before midnight', 'health', 'bonus', 'daily', 'medium'),
     ],
     // either/or groups: their tasks' percentages only have to add up to 100%
-    groups: [{ id: 'sport', name: 'Sport', freq: 'weekly' }, { id: 'train', name: 'Training', freq: 'weekly' }, { id: 'strength', name: 'Strength', freq: 'daily' }],
+    groups: [{ id: 'sport', name: 'Sport', freq: 'weekly' }],
     items: [],          // things bought in the shop: { id, type, x, y }
     mascot: 'puppy',    // which character lives on the island
     seenRewards: [],    // streak rewards whose popup was shown
@@ -577,6 +567,75 @@ export function importJSON(text) {
   if (!isValid(data)) throw new Error('This file is not a Discipline backup.');
   state = normalize(data);
   save();
+}
+
+// ---------- presets: ready-made task lists ----------
+// Using one retires your current tasks (their history stays, so the island keeps everything)
+// and adds the preset's tasks from today on. Categories and either/or groups it needs are added.
+const presetTask = (title, categoryId, kind, freq, difficulty, target = 1, groupId = null) =>
+  ({ title, categoryId, kind, freq, target, difficulty, groupId });
+const task = presetTask;
+export const PRESETS = [{
+  id: 'discipline',
+  name: 'Discipline plan',
+  emoji: '🔥',
+  about: 'Strength every day, training 5× and sport 3× a week, Tagesschau, Japanese, Mom by 19:00, home chores by 20:00.',
+  categories: [
+    { id: 'fit', name: 'Fitness', emoji: '💪', theme: 'forest', dir: 0 },
+    { id: 'mind', name: 'Mind', emoji: '📚', theme: 'mountain', dir: 2 },
+    { id: 'home', name: 'Home', emoji: '🏠', theme: 'village', dir: 4 },
+    { id: 'health', name: 'Health', emoji: '❤️', theme: 'garden', dir: 6 },
+  ],
+  groups: [
+    { id: 'sport', name: 'Sport', freq: 'weekly' },
+    { id: 'train', name: 'Training', freq: 'weekly' },
+    { id: 'strength', name: 'Strength', freq: 'daily' },
+  ],
+  tasks: [
+    task('50 push-ups', 'fit', 'required', 'daily', 'medium', 1, 'strength'),
+    task('30 squats + 30 sit-ups', 'fit', 'required', 'daily', 'medium', 1, 'strength'),
+    task('Gym session', 'fit', 'required', 'weekly', 'medium', 3, 'sport'),
+    task('Volleyball', 'fit', 'required', 'weekly', 'medium', 3, 'sport'),
+    task('Volleyball 100×', 'fit', 'required', 'weekly', 'medium', 5, 'train'),
+    task('15 min workout', 'fit', 'required', 'weekly', 'medium', 5, 'train'),
+    task('Watch Tagesschau', 'mind', 'required', 'daily', 'easy'),
+    task('Japanese 30 min', 'mind', 'required', 'weekly', 'easy', 3),
+    task('Drink 2L of water', 'health', 'required', 'daily', 'easy'),
+    task('Stretching 10 min', 'health', 'required', 'daily', 'easy'),
+    { ...task('Call or text Mom', 'home', 'required', 'daily', 'easy'), deadline: '19:00' },
+    { ...task('Laundry', 'home', 'required', 'weekly', 'easy', 1), deadline: '20:00' },
+    { ...task('Vacuum my room', 'home', 'required', 'biweekly', 'medium', 1), deadline: '20:00' },
+    { ...task('Clean the bathroom', 'home', 'required', 'biweekly', 'medium', 1), deadline: '20:00' },
+    task('Sleep 7 hours', 'health', 'bonus', 'daily', 'medium'),
+    task('10,000 steps', 'health', 'bonus', 'daily', 'medium'),
+    task('Up right away, no snooze', 'health', 'bonus', 'daily', 'medium'),
+    task('Make my bed', 'home', 'bonus', 'daily', 'easy'),
+  ],
+}];
+
+export function applyPreset(id) {
+  const p = PRESETS.find(x => x.id === id);
+  if (!p) return false;
+  const today = todayKey();
+  for (const t of state.tasks) if (!t.archivedDay) t.archivedDay = today;
+  for (const c of p.categories) {
+    if (state.categories.some(x => x.id === c.id)) continue;
+    if (state.categories.length >= RULES.MAX_CATEGORIES) continue;
+    state.categories.push({ ...c, dir: freeDir(c.dir) });
+  }
+  for (const g of p.groups) if (!state.groups.some(x => x.id === g.id)) state.groups.push({ ...g });
+  for (const t of p.tasks) {
+    if (!state.categories.some(c => c.id === t.categoryId)) continue;
+    state.tasks.push({ ...t, id: uid(), coins: defaultCoins(t.kind, t.difficulty), createdDay: today, archivedDay: null });
+  }
+  save();
+  return true;
+}
+// a free direction on the island for a new category (the wanted one if it is still free)
+function freeDir(want) {
+  const used = new Set(state.categories.map(c => c.dir));
+  for (let k = 0; k < 8; k++) { const d = (want + k) % 8; if (!used.has(d)) return d; }
+  return want;
 }
 
 export function resetAll() {

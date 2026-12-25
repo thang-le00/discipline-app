@@ -272,6 +272,12 @@ function renderMore() {
     <h2>Categories <small>each one is a region</small></h2>
     <ul class="cats">${cats}</ul>
     ${s.categories.length < S.RULES.MAX_CATEGORIES ? '<button class="btn-add" data-action="new-cat">+ New category</button>' : ''}
+    <h2>Presets <small>ready-made task lists</small></h2>
+    ${S.PRESETS.map(p => `<div class="card preset">
+      <b>${p.emoji} ${esc(p.name)}</b>
+      <p class="muted">${esc(p.about)}</p>
+      <button class="btn wide" data-action="preset" data-id="${p.id}">Use this preset</button>
+    </div>`).join('')}
     <h2>Backup</h2>
     <div class="card">
       <p class="muted">Your data is stored only on this device. Save a backup file (e.g. send it to yourself on Discord) and import it on another device to see your island there.</p>
@@ -744,6 +750,11 @@ const ACTIONS = {
   },
   export: doExport,
   import: () => $('#import-file').click(),
+  preset(id) {
+    const p = S.PRESETS.find(x => x.id === id);
+    if (!confirm(`Switch to "${p.name}"? Your current tasks are replaced by the preset's tasks from today on. Your island, coins and history stay.`)) return;
+    if (S.applyPreset(id)) { setTab('today'); toast(`${p.emoji} ${p.name} is ready`); }
+  },
   reset() {
     if (confirm('Start a fresh island? Your island, coins, shop items and history are deleted and your tasks go back to the starting list. Your character stays. This cannot be undone.')) { S.resetAll(); render(); toast('Fresh start 🌱'); }
   },

@@ -16,6 +16,7 @@ Do your tasks → your pixel island grows → earn coins → decorate your islan
 - **Deadlines** (optional): "done by 19:00" (whole or half hours). Ticked later = 50% of the reward (coins and growth); it still counts as done. When fixing yesterday you say if you made it in time.
 - **Every 2 weeks**: tasks like "Clean the bathroom" with X times per 2 weeks; missing it only counts at the end of the 2 weeks.
 - **Partly done**: hold the circle of a daily task to choose 25 / 50 / 75 %. It counts toward a good day; the circle fills up like water with the number inside, and a little kaomoji message cheers you on.
+- **Presets** (More tab): ready-made task lists. "Use this preset" swaps your tasks for the preset's; your island, coins and history stay.
 - **Streak 🔥:** your day score is the share of today's daily required tasks you did, weighted by difficulty. 70% or more is a *good day*; good days in a row build your streak. Days without daily tasks don't break it.
 - **Streak rewards:** 3 good days in a row → bird nest, 7 → frog pond, 14 → bridge to a tiny island with a treasure chest, 30 → waterfall, 100 → a little dock. Tap a reward on the Island tab to see what it's for. Rewards are never taken away: when a streak breaks, the newest one falls asleep, and 3 good days in a row wake it up again.
 - **Island journal** (opens at your first 7-day streak): all rewards with hints for the next one, a diary of everything that happened on your island, and your stats.
