@@ -106,13 +106,16 @@ function exampleState() {
     ],
     tasks: [
       task('50 push-ups', 'fit', 'required', 'daily', 'medium'),
-      task('Gym session', 'fit', 'required', 'weekly', 'hard', 3, 'sport'),
-      task('Volleyball', 'fit', 'required', 'weekly', 'hard', 3, 'sport'),
-      task('Read 10 pages', 'mind', 'required', 'daily', 'medium'),
-      { ...task('Clean the room', 'home', 'required', 'daily', 'easy'), minutes: 10 },
+      task('Gym session', 'fit', 'required', 'weekly', 'medium', 3, 'sport'),
+      task('Volleyball', 'fit', 'required', 'weekly', 'medium', 3, 'sport'),
+      task('Watch Tagesschau', 'mind', 'required', 'daily', 'easy'),
+      task('Japanese 30 min', 'mind', 'required', 'weekly', 'easy', 3),
       task('Drink 2L of water', 'health', 'required', 'daily', 'easy'),
-      task('Extra set of reps', 'fit', 'bonus', 'daily', 'medium'),
-      task('In bed before midnight', 'health', 'bonus', 'daily', 'medium'),
+      task('Stretching 10 min', 'health', 'required', 'daily', 'easy'),
+      task('Laundry', 'home', 'required', 'weekly', 'easy', 1),
+      task('Vacuum my room', 'home', 'required', 'biweekly', 'medium', 1),
+      task('Clean the bathroom', 'home', 'required', 'biweekly', 'medium', 1),
+      task('Sleep 7 hours', 'health', 'bonus', 'daily', 'medium'),
     ],
     // either/or groups: their tasks' percentages only have to add up to 100%
     groups: [{ id: 'sport', name: 'Sport', freq: 'weekly' }],
@@ -570,7 +573,9 @@ export function importJSON(text) {
 }
 
 export function resetAll() {
+  const mascot = state?.mascot;   // a fresh island, but you keep your character
   state = exampleState();
+  if (mascot) state.mascot = mascot;
   save();
 }
 

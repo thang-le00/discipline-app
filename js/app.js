@@ -282,7 +282,7 @@ function renderMore() {
       <input type="file" id="import-file" accept=".json,application/json" hidden>
     </div>
     <h2>Danger zone</h2>
-    <button class="btn danger wide" data-action="reset">Reset everything</button>
+    <button class="btn danger wide" data-action="reset">🌱 Start a fresh island</button>
     <h2>Credits</h2>
     <div class="card muted credits">
       <p>Island art: <a href="https://cupnooble.itch.io/sprout-lands-asset-pack" target="_blank" rel="noopener">Sprout Lands</a> by Cup Nooble (non-commercial use).</p>
@@ -745,7 +745,7 @@ const ACTIONS = {
   export: doExport,
   import: () => $('#import-file').click(),
   reset() {
-    if (confirm('Delete ALL your data and start over? This cannot be undone.')) { S.resetAll(); render(); toast('Fresh start 🌱'); }
+    if (confirm('Start a fresh island? Your island, coins, shop items and history are deleted and your tasks go back to the starting list. Your character stays. This cannot be undone.')) { S.resetAll(); render(); toast('Fresh start 🌱'); }
   },
 };
 
