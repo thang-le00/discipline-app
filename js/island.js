@@ -25,6 +25,7 @@ const FAST = 25;          // tiles that come at full speed; after that land grow
 const CAMPFIRE_TILES = 20;  // forest tiles (on top of the free ones) before the campfire appears
 const TENT_TILES = 23;      // …and the tent a few tiles (about 2–3 days) later
 const CAVE_TILES = 20;      // Mind (rocky) tiles before the cave appears
+const HOUSE_TILES = 20;     // Home (village) tiles before the little house appears
 const BOAT_LAND = 150;     // land tiles of the whole island before little sailboats start going by
 const BLUR = 2;         // how far wilting fades into neighbours (in rounds of smoothing)
 
@@ -277,6 +278,18 @@ function layout(categories, world) {
     }
   }
 
+  // a small house in the village (Home) once it is big enough: one, it stays, with a little clearing around it
+  const village = categories.find(c => c.theme === 'village');
+  if (village && order.get(village.id).filter(t => t.land).length >= FREE + HOUSE_TILES) {
+    const clear = t => t && t.land && free(t) && !t.landmarkSpace && !t.pond && !t.clearing;
+    const spot = order.get(village.id).find(t => t.dist >= 4
+      && [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => clear(grid[t.y + dy]?.[t.x + dx]))) && clear(grid[t.y + 2]?.[t.x]));
+    if (spot) {
+      extras.house = { x: spot.x, y: spot.y };
+      for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 1; dx++) if (dy < 2 || dx === 0) grid[spot.y + dy][spot.x + dx].clearing = true;
+    }
+  }
+
   // visible area: everything around the land, plus a water margin, made square
   let minX = C, maxX = C, minY = C, maxY = C;
   for (const row of grid) for (const t of row) {
@@ -504,6 +517,17 @@ export function buildScene(state, world, past = false) {
     const lanes = extras.boats, from = box.x * T, to = (box.x + box.size) * T;
     objects.push({ sort: lanes.top, draw: (ctx, time) => drawBoats(ctx, time, from, to, lanes.top, 0) });
     objects.push({ sort: lanes.bottom, draw: (ctx, time) => drawBoats(ctx, time, from, to, lanes.bottom, 1) });
+  }
+  const house = extras.house;
+  if (house) {
+    const { x, y } = house, px = x * T + 8 - 14, py = y * T + 16 - 19 + 1;
+    for (let dx = -1; dx <= 1; dx++) blocked.add(`${x + dx},${y}`);
+    addThing('path1', x, y + 1, 0, 'house-path1');
+    addThing('path3', x, y + 2, 0, 'house-path2');
+    objects.push({ sort: y * T + 15, draw: (ctx, time) => {
+      drawSprite(ctx, 'house', px, py, at(x, y).dryS);
+      drawSmoke(ctx, px + 20, py, time + 900); // from the chimney
+    } });
   }
   const fire = extras.campfire;
   if (fire) {
